@@ -440,4 +440,66 @@ public sealed class EnrollmentPdfTests : IClassFixture<ApiTestFactory>
         Assert.NotNull(err);
         Assert.Equal("FORBIDDEN", err.ErrorCode);
     }
+
+    [Fact]
+    public async Task GetEnrollmentPdfEndpoint_ForMinor_PrintsGuardianFullNameNotEmail()
+    {
+        await SeedAcademyWithAdminAsync(
+            slug: "dojo-pdf-minor-guardian",
+            name: "CT Minor Guardian PDF",
+            adminEmail: "admin@pdfminor.test",
+            password: "AdminPassword!123");
+
+        using var publicClient = _factory.CreateClient();
+        var enrollResp = await publicClient.PostAsJsonAsync(
+            "/api/public/academies/dojo-pdf-minor-guardian/enroll",
+            new EnrollStudentRequest(
+                FullName: "Gabriel Menor PDF",
+                Cpf: null,
+                BirthDate: new DateOnly(2016, 4, 15),
+                Sex: Sex.M,
+                AvatarUrl: null,
+                AddressJson: null,
+                Email: null,
+                Phone: null,
+                Password: null,
+                EnrollmentDate: new DateOnly(2026, 11, 27),
+                PlanType: PlanType.Mensal,
+                PaymentMethod: PaymentMethodPreference.Pix,
+                ModalityIds: null,
+                OtherModalityName: null,
+                TeacherIds: null,
+                Guardian: new GuardianInput(
+                    FullName: "Fernanda Souza Responsavel",
+                    Rg: "22.333.444-5",
+                    Cpf: "555.444.333-22",
+                    Email: "fernanda.resp@pdfminor.test",
+                    PhoneWhatsapp: "(21) 98888-3333",
+                    Password: "GuardianPassword!123"),
+                Parq: new ParqInput(false, false, false, false, false, false, false, false, "Niterói/RJ"),
+                LegacyPaperSigned: false,
+                WaiverAccepted: true,
+                WaiverStudentSignatureBase64: null,
+                WaiverGuardianSignatureBase64: $"data:image/png;base64,{SamplePngBase64}",
+                LgpdConsentAccepted: true,
+                LgpdConsentVersion: "v1.0"));
+        Assert.Equal(HttpStatusCode.Created, enrollResp.StatusCode);
+        var minor = await enrollResp.Content.ReadFromJsonAsync<StudentDetailDto>();
+        Assert.NotNull(minor);
+
+        using var guardianClient = await CreateAuthenticatedClientAsync(
+            "dojo-pdf-minor-guardian",
+            "fernanda.resp@pdfminor.test",
+            "GuardianPassword!123");
+
+        var pdfResp = await guardianClient.GetAsync($"/api/students/{minor.Id}/enrollment-pdf");
+        Assert.Equal(HttpStatusCode.OK, pdfResp.StatusCode);
+
+        var bytes = await pdfResp.Content.ReadAsByteArrayAsync();
+        using var doc = PdfDocument.Open(bytes);
+        var page1 = doc.GetPage(1).Text;
+
+        Assert.Contains("Fernanda Souza Responsavel", page1);
+        Assert.DoesNotContain("fernanda.resp@pdfminor.test", page1);
+    }
 }

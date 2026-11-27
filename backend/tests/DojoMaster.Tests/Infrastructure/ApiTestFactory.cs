@@ -12,15 +12,20 @@ namespace DojoMaster.Tests.Infrastructure;
 public sealed class ApiTestFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection _connection;
+    private readonly string _storageBasePath;
 
     public ApiTestFactory()
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
+        _storageBasePath = Path.Combine(Path.GetTempPath(), $"dojomaster-test-storage-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_storageBasePath);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseSetting("Storage:LocalBasePath", _storageBasePath);
+
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();
@@ -42,6 +47,17 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
         if (disposing)
         {
             _connection.Dispose();
+            try
+            {
+                if (Directory.Exists(_storageBasePath))
+                {
+                    Directory.Delete(_storageBasePath, recursive: true);
+                }
+            }
+            catch
+            {
+                // Best-effort temp folder cleanup.
+            }
         }
     }
 }

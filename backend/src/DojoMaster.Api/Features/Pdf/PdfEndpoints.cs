@@ -78,6 +78,12 @@ public static class PdfEndpoints
                 }
             }
 
+            if (student.Status == StudentStatus.Anonymized)
+            {
+                return Results.Conflict(
+                    new ApiError("ALREADY_ANONYMIZED", "Titular já anonimizado."));
+            }
+
             var academy = student.Academy
                 ?? await db.Academies
                     .AsNoTracking()
@@ -94,16 +100,20 @@ public static class PdfEndpoints
             GuardianPdfInfo? guardianInfo = null;
             if (student.GuardianUser is not null)
             {
-                var guardianOwnStudentName = await db.Students
-                    .AsNoTracking()
-                    .Where(s => s.UserId == student.GuardianUser.Id)
-                    .Select(s => s.FullName)
-                    .FirstOrDefaultAsync(cancellationToken);
+                var guardianFullName = student.GuardianUser.FullName;
+                if (string.IsNullOrWhiteSpace(guardianFullName))
+                {
+                    guardianFullName = await db.Students
+                        .AsNoTracking()
+                        .Where(s => s.UserId == student.GuardianUser.Id)
+                        .Select(s => s.FullName)
+                        .FirstOrDefaultAsync(cancellationToken);
+                }
 
                 guardianInfo = new GuardianPdfInfo(
-                    FullName: string.IsNullOrWhiteSpace(guardianOwnStudentName)
+                    FullName: string.IsNullOrWhiteSpace(guardianFullName)
                         ? student.GuardianUser.Email
-                        : guardianOwnStudentName,
+                        : guardianFullName,
                     Rg: student.GuardianUser.Rg,
                     Cpf: student.GuardianUser.Cpf);
             }

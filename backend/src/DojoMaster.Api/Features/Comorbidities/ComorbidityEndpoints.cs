@@ -210,10 +210,13 @@ public static class ComorbidityEndpoints
         AppDbContext db,
         CancellationToken cancellationToken)
     {
-        var studentExists = await db.Students
-            .AnyAsync(s => s.Id == studentId, cancellationToken);
+        var studentStatus = await db.Students
+            .AsNoTracking()
+            .Where(s => s.Id == studentId)
+            .Select(s => (StudentStatus?)s.Status)
+            .FirstOrDefaultAsync(cancellationToken);
 
-        if (!studentExists)
+        if (studentStatus is null)
         {
             return Results.NotFound(
                 new ApiError("STUDENT_NOT_FOUND", "Aluno não encontrado."));
@@ -236,6 +239,12 @@ public static class ComorbidityEndpoints
                     new ApiError("FORBIDDEN", "Você não tem permissão para acessar ou alterar dados deste aluno."),
                     statusCode: StatusCodes.Status403Forbidden);
             }
+        }
+
+        if (studentStatus.Value == StudentStatus.Anonymized)
+        {
+            return Results.Conflict(
+                new ApiError("ALREADY_ANONYMIZED", "Titular já anonimizado."));
         }
 
         return null;

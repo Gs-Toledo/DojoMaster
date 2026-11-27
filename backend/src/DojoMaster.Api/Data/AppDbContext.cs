@@ -81,6 +81,9 @@ public sealed class AppDbContext(
                 .HasForeignKey(u => u.AcademyId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            entity.Property(u => u.FullName)
+                .HasMaxLength(200);
+
             entity.Property(u => u.Email)
                 .IsRequired()
                 .HasMaxLength(256);

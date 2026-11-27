@@ -42,7 +42,7 @@ public sealed class LocalFileStorage : IFileStorage
         string contentType,
         CancellationToken ct = default)
     {
-        var safeFolder = SanitizeSegment(folder);
+        var safeFolder = SanitizeFolder(folder);
         var safePrefix = SanitizeSegment(fileNamePrefix);
         var extension = ResolveExtension(contentType);
         var fileName = $"{safePrefix}-{Guid.NewGuid():N}{extension}";
@@ -119,6 +119,22 @@ public sealed class LocalFileStorage : IFileStorage
         }
 
         return candidatePath;
+    }
+
+    private static string SanitizeFolder(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var segments = value
+            .Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => new string(s.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').ToArray()))
+            .Where(s => !string.IsNullOrEmpty(s))
+            .ToArray();
+
+        return segments.Length == 0 ? string.Empty : string.Join('/', segments);
     }
 
     private static string SanitizeSegment(string value)

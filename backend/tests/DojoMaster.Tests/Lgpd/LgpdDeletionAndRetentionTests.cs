@@ -159,7 +159,7 @@ public sealed class LgpdDeletionAndRetentionTests : IClassFixture<ApiTestFactory
             defaultRetentionDays: 365);
 
         var fileStorage = _factory.Services.GetRequiredService<IFileStorage>();
-        var avatarKey = await fileStorage.SaveBase64Async("avatars", "student-avatar", SamplePngBase64, "image/png");
+        var avatarKey = await fileStorage.SaveBase64Async($"avatars/{academy.Id:N}", "student-avatar", SamplePngBase64, "image/png");
 
         using var publicClient = _factory.CreateClient();
         var enrollResp = await publicClient.PostAsJsonAsync(
@@ -275,6 +275,8 @@ public sealed class LgpdDeletionAndRetentionTests : IClassFixture<ApiTestFactory
             var after = await db.Students.IgnoreQueryFilters().FirstAsync(s => s.Id == enrolled.Id);
 
             Assert.Equal(StudentStatus.Anonymized, after.Status);
+            Assert.Null(after.UserId);
+            Assert.Null(after.GuardianUserId);
             Assert.Equal("Titular Anonimizado", after.FullName);
             Assert.Null(after.Cpf);
             Assert.Null(after.Email);
@@ -292,11 +294,17 @@ public sealed class LgpdDeletionAndRetentionTests : IClassFixture<ApiTestFactory
             Assert.Equal(0, parqCount);
             Assert.Equal(0, comorbCount);
 
-            // User deactivated and all refresh tokens revoked
+            // User deactivated, PII anonymized, and all refresh tokens revoked
             Assert.NotNull(studentUserId);
             var userIdValue = studentUserId.Value;
             var user = await db.Users.FirstAsync(u => u.Id == userIdValue);
             Assert.False(user.IsActive);
+            Assert.Equal("Titular Anonimizado", user.FullName);
+            Assert.Equal($"anonymized-{userIdValue:N}@anonymized.local", user.Email);
+            Assert.Null(user.Cpf);
+            Assert.Null(user.Rg);
+            Assert.Null(user.PhoneWhatsapp);
+            Assert.Null(user.AvatarUrl);
             var activeRefreshTokens = await db.RefreshTokens
                 .CountAsync(rt => rt.UserId == userIdValue && rt.RevokedAtUtc == null);
             Assert.Equal(0, activeRefreshTokens);
@@ -654,5 +662,228 @@ public sealed class LgpdDeletionAndRetentionTests : IClassFixture<ApiTestFactory
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
         var userAfter = await verifyDb.Users.FirstAsync(u => u.Id == guardianUserId);
         Assert.True(userAfter.IsActive, "Guardian user must remain active while another non-anonymized dependent exists.");
+    }
+
+    [Fact]
+    public async Task DeleteStudentData_MinorClearsGuardianPii_PreservesAdminRole_AndDoesNotDeleteCrossTenantFiles()
+    {
+        var (academy, admin, _) = await SeedAcademyAsync(
+            slug: "dojo-lgpd-complete-erasure",
+            name: "CT LGPD Complete",
+            adminEmail: "admin@lgpdcomplete.test",
+            password: "AdminPassword!123");
+
+        var otherAcademyId = Guid.NewGuid();
+        var fileStorage = _factory.Services.GetRequiredService<IFileStorage>();
+        var crossTenantKey = await fileStorage.SaveBase64Async(
+            $"avatars/{otherAcademyId:N}",
+            "other-tenant",
+            SamplePngBase64,
+            "image/png");
+
+        using var publicClient = _factory.CreateClient();
+        var minorResp = await publicClient.PostAsJsonAsync(
+            "/api/public/academies/dojo-lgpd-complete-erasure/enroll",
+            new EnrollStudentRequest(
+                FullName: "Menor Unico LGPD",
+                Cpf: null,
+                BirthDate: new DateOnly(2015, 6, 10),
+                Sex: Sex.F,
+                AvatarUrl: crossTenantKey, // cross-tenant key must NOT be deleted
+                AddressJson: null,
+                Email: null,
+                Phone: null,
+                Password: null,
+                EnrollmentDate: null,
+                PlanType: PlanType.Mensal,
+                PaymentMethod: PaymentMethodPreference.Pix,
+                ModalityIds: null,
+                OtherModalityName: null,
+                TeacherIds: null,
+                Guardian: new GuardianInput(
+                    FullName: "Responsavel Apagavel",
+                    Rg: "99.888.777-6",
+                    Cpf: "123.456.789-01",
+                    Email: "resp.apagavel@lgpdcomplete.test",
+                    PhoneWhatsapp: "(21) 91111-2222",
+                    Password: "GuardianPass!123"),
+                Parq: new ParqInput(false, false, false, false, false, false, false, false),
+                LegacyPaperSigned: false,
+                WaiverAccepted: true,
+                WaiverStudentSignatureBase64: null,
+                WaiverGuardianSignatureBase64: null,
+                LgpdConsentAccepted: true,
+                LgpdConsentVersion: "v1.0"));
+        Assert.Equal(HttpStatusCode.Created, minorResp.StatusCode);
+        var minor = await minorResp.Content.ReadFromJsonAsync<StudentDetailDto>();
+        Assert.NotNull(minor);
+        Assert.NotNull(minor.GuardianUserId);
+        var guardianUserId = minor.GuardianUserId!.Value;
+
+        using var adminClient = await CreateAuthenticatedClientAsync(
+            "dojo-lgpd-complete-erasure",
+            "admin@lgpdcomplete.test",
+            "AdminPassword!123");
+
+        // Enroll Admin as an adult student via Admin endpoint
+        var adminStudentResp = await adminClient.PostAsJsonAsync(
+            "/api/students",
+            new EnrollStudentRequest(
+                FullName: "Admin Treinador",
+                Cpf: "321.654.987-00",
+                BirthDate: new DateOnly(1988, 1, 15),
+                Sex: Sex.M,
+                AvatarUrl: null,
+                AddressJson: null,
+                Email: "admin@lgpdcomplete.test",
+                Phone: null,
+                Password: null,
+                EnrollmentDate: null,
+                PlanType: PlanType.Mensal,
+                PaymentMethod: PaymentMethodPreference.Pix,
+                ModalityIds: null,
+                OtherModalityName: null,
+                TeacherIds: null,
+                Guardian: null,
+                Parq: new ParqInput(false, false, false, false, false, false, false, false),
+                LegacyPaperSigned: true,
+                WaiverAccepted: false,
+                WaiverStudentSignatureBase64: null,
+                WaiverGuardianSignatureBase64: null,
+                LgpdConsentAccepted: false,
+                LgpdConsentVersion: null));
+        Assert.Equal(HttpStatusCode.Created, adminStudentResp.StatusCode);
+        var adminStudent = await adminStudentResp.Content.ReadFromJsonAsync<StudentDetailDto>();
+        Assert.NotNull(adminStudent);
+        Assert.Equal(admin.Id, adminStudent.UserId);
+
+        // Inactivate and delete both
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await adminClient.PatchAsJsonAsync($"/api/students/{minor.Id}/status", new UpdateStudentStatusRequest("Inactive"))).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await adminClient.PostAsync($"/api/lgpd/students/{minor.Id}/delete", null)).StatusCode);
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await adminClient.PatchAsJsonAsync($"/api/students/{adminStudent.Id}/status", new UpdateStudentStatusRequest("Inactive"))).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await adminClient.PostAsync($"/api/lgpd/students/{adminStudent.Id}/delete", null)).StatusCode);
+
+        // Cross-tenant file must still exist in storage
+        Assert.NotNull(await fileStorage.ReadBytesAsync(crossTenantKey));
+
+        using var verifyScope = _factory.Services.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var minorAfter = await verifyDb.Students.IgnoreQueryFilters().FirstAsync(s => s.Id == minor.Id);
+        Assert.Null(minorAfter.GuardianUserId);
+
+        var guardianAfter = await verifyDb.Users.FirstAsync(u => u.Id == guardianUserId);
+        Assert.False(guardianAfter.IsActive);
+        Assert.Equal("Titular Anonimizado", guardianAfter.FullName);
+        Assert.Equal($"anonymized-{guardianUserId:N}@anonymized.local", guardianAfter.Email);
+        Assert.Null(guardianAfter.Cpf);
+        Assert.Null(guardianAfter.Rg);
+        Assert.Null(guardianAfter.PhoneWhatsapp);
+
+        // Admin user must remain active and intact
+        var adminAfter = await verifyDb.Users.FirstAsync(u => u.Id == admin.Id);
+        Assert.True(adminAfter.IsActive);
+        Assert.Equal("admin@lgpdcomplete.test", adminAfter.Email);
+    }
+
+    [Fact]
+    public async Task AnonymizedStudent_MutatingAndPdfEndpoints_Return409AlreadyAnonymized()
+    {
+        await SeedAcademyAsync(
+            slug: "dojo-lgpd-guards",
+            name: "CT LGPD Guards",
+            adminEmail: "admin@lgpdguards.test",
+            password: "AdminPassword!123");
+
+        using var adminClient = await CreateAuthenticatedClientAsync(
+            "dojo-lgpd-guards",
+            "admin@lgpdguards.test",
+            "AdminPassword!123");
+
+        var enrollResp = await adminClient.PostAsJsonAsync(
+            "/api/students",
+            new EnrollStudentRequest(
+                FullName: "Aluno Guardado",
+                Cpf: "111.333.555-77",
+                BirthDate: new DateOnly(1990, 5, 5),
+                Sex: Sex.M,
+                AvatarUrl: null,
+                AddressJson: null,
+                Email: "guardado@lgpdguards.test",
+                Phone: null,
+                Password: "StudentPass!123",
+                EnrollmentDate: null,
+                PlanType: PlanType.Mensal,
+                PaymentMethod: PaymentMethodPreference.Pix,
+                ModalityIds: null,
+                OtherModalityName: null,
+                TeacherIds: null,
+                Guardian: null,
+                Parq: new ParqInput(false, false, false, false, false, false, false, false),
+                LegacyPaperSigned: false,
+                WaiverAccepted: true,
+                WaiverStudentSignatureBase64: null,
+                WaiverGuardianSignatureBase64: null,
+                LgpdConsentAccepted: true,
+                LgpdConsentVersion: "v1.0"));
+        Assert.Equal(HttpStatusCode.Created, enrollResp.StatusCode);
+        var student = await enrollResp.Content.ReadFromJsonAsync<StudentDetailDto>();
+        Assert.NotNull(student);
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await adminClient.PatchAsJsonAsync($"/api/students/{student.Id}/status", new UpdateStudentStatusRequest("Inactive"))).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await adminClient.PostAsync($"/api/lgpd/students/{student.Id}/delete", null)).StatusCode);
+
+        var pdfResp = await adminClient.GetAsync($"/api/students/{student.Id}/enrollment-pdf");
+        Assert.Equal(HttpStatusCode.Conflict, pdfResp.StatusCode);
+        Assert.Equal("ALREADY_ANONYMIZED", (await pdfResp.Content.ReadFromJsonAsync<ApiError>())!.ErrorCode);
+
+        var teachersResp = await adminClient.PutAsJsonAsync(
+            $"/api/students/{student.Id}/teachers",
+            new UpdateStudentTeachersRequest([]));
+        Assert.Equal(HttpStatusCode.Conflict, teachersResp.StatusCode);
+        Assert.Equal("ALREADY_ANONYMIZED", (await teachersResp.Content.ReadFromJsonAsync<ApiError>())!.ErrorCode);
+
+        var certResp = await adminClient.PostAsJsonAsync(
+            $"/api/students/{student.Id}/medical-certificate",
+            new UploadMedicalCertificateRequest(SamplePngBase64, "image/png"));
+        Assert.Equal(HttpStatusCode.Conflict, certResp.StatusCode);
+        Assert.Equal("ALREADY_ANONYMIZED", (await certResp.Content.ReadFromJsonAsync<ApiError>())!.ErrorCode);
+
+        var reviewResp = await adminClient.PatchAsJsonAsync(
+            $"/api/students/{student.Id}/medical-certificate/review",
+            new MedicalCertificateReviewRequest("Approved", new DateOnly(2027, 1, 1)));
+        Assert.Equal(HttpStatusCode.Conflict, reviewResp.StatusCode);
+        Assert.Equal("ALREADY_ANONYMIZED", (await reviewResp.Content.ReadFromJsonAsync<ApiError>())!.ErrorCode);
+
+        var createComorbResp = await adminClient.PostAsJsonAsync(
+            $"/api/students/{student.Id}/comorbidities",
+            new CreateComorbidityRequest("Lesão", null, "Info"));
+        Assert.Equal(HttpStatusCode.Conflict, createComorbResp.StatusCode);
+        Assert.Equal("ALREADY_ANONYMIZED", (await createComorbResp.Content.ReadFromJsonAsync<ApiError>())!.ErrorCode);
+
+        var dummyFlagId = Guid.NewGuid();
+        var updateComorbResp = await adminClient.PutAsJsonAsync(
+            $"/api/students/{student.Id}/comorbidities/{dummyFlagId}",
+            new UpdateComorbidityRequest("Lesão", null, "Info", true));
+        Assert.Equal(HttpStatusCode.Conflict, updateComorbResp.StatusCode);
+        Assert.Equal("ALREADY_ANONYMIZED", (await updateComorbResp.Content.ReadFromJsonAsync<ApiError>())!.ErrorCode);
+
+        var deleteComorbResp = await adminClient.DeleteAsync(
+            $"/api/students/{student.Id}/comorbidities/{dummyFlagId}");
+        Assert.Equal(HttpStatusCode.Conflict, deleteComorbResp.StatusCode);
+        Assert.Equal("ALREADY_ANONYMIZED", (await deleteComorbResp.Content.ReadFromJsonAsync<ApiError>())!.ErrorCode);
     }
 }

@@ -125,6 +125,7 @@ public interface IEnrollmentService
         Guid academyId,
         EnrollStudentRequest request,
         string? clientIp,
+        bool isPublicEnrollment = false,
         CancellationToken ct = default);
 }
 
@@ -132,6 +133,8 @@ public sealed class EnrollmentService(
     AppDbContext db,
     IFileStorage fileStorage) : IEnrollmentService
 {
+    private sealed record MemberUserResolution(User? User, EnrollmentServiceResult? Error);
+
     public const int MaxSignatureBytes = 2 * 1024 * 1024; // 2 MB
     private static readonly int MaxSignatureBase64Length = ((MaxSignatureBytes + 2) / 3) * 4;
 
@@ -139,6 +142,7 @@ public sealed class EnrollmentService(
         Guid academyId,
         EnrollStudentRequest request,
         string? clientIp,
+        bool isPublicEnrollment = false,
         CancellationToken ct = default)
     {
         var fullName = request.FullName?.Trim();
@@ -148,6 +152,14 @@ public sealed class EnrollmentService(
                 StatusCodes.Status400BadRequest,
                 "INVALID_REQUEST",
                 "Nome completo do aluno é obrigatório.");
+        }
+
+        if (isPublicEnrollment && request.LegacyPaperSigned)
+        {
+            return EnrollmentServiceResult.Fail(
+                StatusCodes.Status400BadRequest,
+                "LEGACY_PAPER_NOT_ALLOWED_PUBLIC",
+                "Matrícula legada em papel só pode ser registrada por um administrador.");
         }
 
         var nowUtc = DateTime.UtcNow;
@@ -253,32 +265,48 @@ public sealed class EnrollmentService(
         if (isMinor)
         {
             var guardian = request.Guardian!;
-            var guardianUser = await FindOrCreateMemberUserAsync(
+            var guardianResolution = await FindOrCreateMemberUserAsync(
                 academyId,
+                guardian.FullName.Trim(),
                 NormalizeEmail(guardian.Email)!,
                 NormalizeCpf(guardian.Cpf),
                 guardian.Rg?.Trim(),
                 guardian.PhoneWhatsapp?.Trim(),
                 guardian.Password,
                 createIfMissing: true,
+                isPublicEnrollment,
+                isAdultStudent: false,
                 ct);
 
-            guardianUserId = guardianUser!.Id;
+            if (guardianResolution.Error is not null)
+            {
+                return guardianResolution.Error;
+            }
+
+            guardianUserId = guardianResolution.User!.Id;
         }
         else if (normalizedStudentEmail is not null || normalizedStudentCpf is not null)
         {
             var canCreate = normalizedStudentEmail is not null && !string.IsNullOrWhiteSpace(request.Password);
-            var adultUser = await FindOrCreateMemberUserAsync(
+            var adultResolution = await FindOrCreateMemberUserAsync(
                 academyId,
+                fullName,
                 normalizedStudentEmail,
                 normalizedStudentCpf,
                 rg: null,
                 phoneWhatsapp: request.Phone?.Trim(),
                 password: request.Password,
                 createIfMissing: canCreate,
+                isPublicEnrollment,
+                isAdultStudent: true,
                 ct);
 
-            userId = adultUser?.Id;
+            if (adultResolution.Error is not null)
+            {
+                return adultResolution.Error;
+            }
+
+            userId = adultResolution.User?.Id;
         }
 
         var studentId = Guid.NewGuid();
@@ -313,11 +341,13 @@ public sealed class EnrollmentService(
 
         try
         {
+            var signatureFolder = $"signatures/{academyId:N}";
+
             if (studentSignatureBytes is not null)
             {
                 await using var stream = new MemoryStream(studentSignatureBytes);
                 studentSignatureUrl = await fileStorage.SaveStreamAsync(
-                    "signatures",
+                    signatureFolder,
                     $"student-{studentId:N}",
                     stream,
                     "image/png",
@@ -329,7 +359,7 @@ public sealed class EnrollmentService(
             {
                 await using var stream = new MemoryStream(guardianSignatureBytes);
                 guardianSignatureUrl = await fileStorage.SaveStreamAsync(
-                    "signatures",
+                    signatureFolder,
                     $"guardian-{studentId:N}",
                     stream,
                     "image/png",
@@ -420,6 +450,19 @@ public sealed class EnrollmentService(
             }
 
             db.Students.Add(student);
+
+            if (request.LgpdConsentAccepted)
+            {
+                db.LgpdAuditLogs.Add(new LgpdAuditLog
+                {
+                    AcademyId = academyId,
+                    SubjectStudentId = student.Id,
+                    Action = LgpdAuditAction.ConsentGranted,
+                    PerformedByRole = isPublicEnrollment ? "Member" : "Admin",
+                    ExecutedAtUtc = nowUtc
+                });
+            }
+
             await db.SaveChangesAsync(ct);
 
             return EnrollmentServiceResult.Ok(ToDetailDto(student, today));
@@ -474,45 +517,134 @@ public sealed class EnrollmentService(
         }
     }
 
-    private async Task<User?> FindOrCreateMemberUserAsync(
+    private async Task<MemberUserResolution> FindOrCreateMemberUserAsync(
         Guid academyId,
+        string? fullName,
         string? normalizedEmail,
         string? normalizedCpf,
         string? rg,
         string? phoneWhatsapp,
         string? password,
         bool createIfMissing,
+        bool isPublicEnrollment,
+        bool isAdultStudent,
         CancellationToken ct)
     {
-        User? existing = null;
+        List<User> matchedUsers;
 
         if (normalizedEmail is not null && normalizedCpf is not null)
         {
-            existing = await db.Users
+            matchedUsers = await db.Users
                 .IgnoreQueryFilters()
-                .FirstOrDefaultAsync(
-                    u => u.AcademyId == academyId && (u.Email == normalizedEmail || u.Cpf == normalizedCpf),
-                    ct);
+                .Where(u => u.AcademyId == academyId && (u.Email == normalizedEmail || u.Cpf == normalizedCpf))
+                .ToListAsync(ct);
         }
         else if (normalizedEmail is not null)
         {
-            existing = await db.Users
+            matchedUsers = await db.Users
                 .IgnoreQueryFilters()
-                .FirstOrDefaultAsync(
-                    u => u.AcademyId == academyId && u.Email == normalizedEmail,
-                    ct);
+                .Where(u => u.AcademyId == academyId && u.Email == normalizedEmail)
+                .ToListAsync(ct);
         }
         else if (normalizedCpf is not null)
         {
-            existing = await db.Users
+            matchedUsers = await db.Users
                 .IgnoreQueryFilters()
-                .FirstOrDefaultAsync(
-                    u => u.AcademyId == academyId && u.Cpf == normalizedCpf,
-                    ct);
+                .Where(u => u.AcademyId == academyId && u.Cpf == normalizedCpf)
+                .ToListAsync(ct);
+        }
+        else
+        {
+            matchedUsers = [];
         }
 
+        if (matchedUsers.Count > 1)
+        {
+            return new MemberUserResolution(
+                null,
+                EnrollmentServiceResult.Fail(
+                    StatusCodes.Status409Conflict,
+                    "ACCOUNT_CONFLICT",
+                    "E-mail e CPF pertencem a contas diferentes nesta academia."));
+        }
+
+        var existing = matchedUsers.FirstOrDefault();
         if (existing is not null)
         {
+            if (isPublicEnrollment)
+            {
+                if (existing.Role != UserRole.Member || !existing.IsActive)
+                {
+                    return new MemberUserResolution(
+                        null,
+                        EnrollmentServiceResult.Fail(
+                            StatusCodes.Status409Conflict,
+                            "ACCOUNT_CONFLICT",
+                            "Esta conta não pode ser vinculada através da matrícula pública."));
+                }
+
+                if (string.IsNullOrWhiteSpace(password)
+                    || !BCrypt.Net.BCrypt.Verify(password, existing.PasswordHash))
+                {
+                    return new MemberUserResolution(
+                        null,
+                        EnrollmentServiceResult.Fail(
+                            StatusCodes.Status401Unauthorized,
+                            "INVALID_CREDENTIALS",
+                            "Credenciais inválidas para vincular à conta existente."));
+                }
+
+                if (existing.Cpf is not null
+                    && normalizedCpf is not null
+                    && !string.Equals(existing.Cpf, normalizedCpf, StringComparison.Ordinal))
+                {
+                    return new MemberUserResolution(
+                        null,
+                        EnrollmentServiceResult.Fail(
+                            StatusCodes.Status409Conflict,
+                            "ACCOUNT_CONFLICT",
+                            "O CPF informado diverge do CPF cadastrado para esta conta."));
+                }
+            }
+
+            if (isAdultStudent)
+            {
+                if (existing.Cpf is not null
+                    && normalizedCpf is not null
+                    && !string.Equals(existing.Cpf, normalizedCpf, StringComparison.Ordinal))
+                {
+                    return new MemberUserResolution(
+                        null,
+                        EnrollmentServiceResult.Fail(
+                            StatusCodes.Status409Conflict,
+                            "ACCOUNT_CONFLICT",
+                            "O CPF informado diverge do CPF cadastrado para este usuário."));
+                }
+
+                var alreadyOwnsAdultProfile = await db.Students
+                    .IgnoreQueryFilters()
+                    .AnyAsync(
+                        s => s.AcademyId == academyId
+                            && s.UserId == existing.Id
+                            && s.Status != StudentStatus.Anonymized,
+                        ct);
+
+                if (alreadyOwnsAdultProfile)
+                {
+                    return new MemberUserResolution(
+                        null,
+                        EnrollmentServiceResult.Fail(
+                            StatusCodes.Status409Conflict,
+                            "ACCOUNT_CONFLICT",
+                            "Este usuário já possui um perfil de aluno cadastrado nesta academia."));
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(existing.FullName) && !string.IsNullOrWhiteSpace(fullName))
+            {
+                existing.FullName = fullName.Trim();
+            }
+
             if (existing.Cpf is null && normalizedCpf is not null)
             {
                 existing.Cpf = normalizedCpf;
@@ -528,12 +660,12 @@ public sealed class EnrollmentService(
                 existing.PhoneWhatsapp = phoneWhatsapp;
             }
 
-            return existing;
+            return new MemberUserResolution(existing, null);
         }
 
         if (!createIfMissing || normalizedEmail is null)
         {
-            return null;
+            return new MemberUserResolution(null, null);
         }
 
         var rawPassword = string.IsNullOrWhiteSpace(password)
@@ -543,6 +675,7 @@ public sealed class EnrollmentService(
         var newUser = new User
         {
             AcademyId = academyId,
+            FullName = string.IsNullOrWhiteSpace(fullName) ? null : fullName.Trim(),
             Email = normalizedEmail,
             Cpf = normalizedCpf,
             Rg = string.IsNullOrWhiteSpace(rg) ? null : rg,
@@ -553,7 +686,7 @@ public sealed class EnrollmentService(
         };
 
         db.Users.Add(newUser);
-        return newUser;
+        return new MemberUserResolution(newUser, null);
     }
 
     public static StudentDetailDto ToDetailDto(

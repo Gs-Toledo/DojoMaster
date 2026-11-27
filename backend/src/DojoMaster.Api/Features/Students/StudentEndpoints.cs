@@ -2,6 +2,7 @@ using DojoMaster.Api.Common;
 using DojoMaster.Api.Common.Storage;
 using DojoMaster.Api.Data;
 using DojoMaster.Api.Data.Entities;
+using DojoMaster.Api.Features.Lgpd;
 using Microsoft.EntityFrameworkCore;
 
 namespace DojoMaster.Api.Features.Students;
@@ -18,6 +19,14 @@ public static class StudentEndpoints
 {
     public const int MaxMedicalCertificateBytes = 5 * 1024 * 1024; // 5 MB
     private static readonly int MaxMedicalCertificateBase64Length = ((MaxMedicalCertificateBytes + 2) / 3) * 4;
+    private static readonly HashSet<string> AllowedMedicalCertificateMimeTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "application/pdf",
+        "image/png",
+        "image/jpeg",
+        "image/jpg",
+        "image/webp"
+    };
 
     public static IEndpointRouteBuilder MapStudentEndpoints(this IEndpointRouteBuilder app)
     {
@@ -36,7 +45,12 @@ public static class StudentEndpoints
             }
 
             var clientIp = PublicEnrollmentEndpoints.ResolveClientIp(httpContext);
-            var result = await enrollmentService.EnrollAsync(academyId, request, clientIp, cancellationToken);
+            var result = await enrollmentService.EnrollAsync(
+                academyId,
+                request,
+                clientIp,
+                isPublicEnrollment: false,
+                ct: cancellationToken);
 
             if (!result.IsSuccess)
             {
@@ -162,6 +176,12 @@ public static class StudentEndpoints
                     new ApiError("STUDENT_NOT_FOUND", "Aluno não encontrado."));
             }
 
+            if (student.Status == StudentStatus.Anonymized)
+            {
+                return Results.Conflict(
+                    new ApiError("ALREADY_ANONYMIZED", "Titular já anonimizado."));
+            }
+
             var distinctTeacherIds = (request.TeacherIds ?? [])
                 .Distinct()
                 .ToList();
@@ -252,27 +272,31 @@ public static class StudentEndpoints
             if (student.Status == StudentStatus.Anonymized)
             {
                 return Results.Conflict(
-                    new ApiError("ALREADY_ANONYMIZED", "Não é possível alterar o status de um titular anonimizado."));
+                    new ApiError("ALREADY_ANONYMIZED", "Titular já anonimizado."));
             }
 
+            var wasAlreadyInactive = student.Status == StudentStatus.Inactive;
             student.Status = parsedStatus;
 
             if (parsedStatus == StudentStatus.Inactive)
             {
-                var utcNow = DateTime.UtcNow;
-                var retentionDays = await db.Academies
-                    .AsNoTracking()
-                    .Where(a => a.Id == student.AcademyId)
-                    .Select(a => a.DefaultRetentionDays)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                if (retentionDays <= 0)
+                if (!wasAlreadyInactive || student.InactivatedAtUtc is null || student.DataRetentionUntilUtc is null)
                 {
-                    retentionDays = 1825;
-                }
+                    var utcNow = DateTime.UtcNow;
+                    var retentionDays = await db.Academies
+                        .AsNoTracking()
+                        .Where(a => a.Id == student.AcademyId)
+                        .Select(a => a.DefaultRetentionDays)
+                        .FirstOrDefaultAsync(cancellationToken);
 
-                student.InactivatedAtUtc = utcNow;
-                student.DataRetentionUntilUtc = utcNow.AddDays(retentionDays);
+                    if (retentionDays <= 0)
+                    {
+                        retentionDays = 1825;
+                    }
+
+                    student.InactivatedAtUtc ??= utcNow;
+                    student.DataRetentionUntilUtc ??= student.InactivatedAtUtc.Value.AddDays(retentionDays);
+                }
             }
             else
             {
@@ -322,15 +346,22 @@ public static class StudentEndpoints
                     statusCode: StatusCodes.Status403Forbidden);
             }
 
+            if (student.Status == StudentStatus.Anonymized)
+            {
+                return Results.Conflict(
+                    new ApiError("ALREADY_ANONYMIZED", "Titular já anonimizado."));
+            }
+
             var contentType = request.ContentType?.Trim();
             if (string.IsNullOrWhiteSpace(contentType)
+                || !AllowedMedicalCertificateMimeTypes.Contains(contentType)
                 || string.IsNullOrWhiteSpace(request.FileBase64)
                 || !TryDecodeMedicalCertificate(request.FileBase64, out var fileBytes))
             {
                 return Results.BadRequest(
                     new ApiError(
                         "INVALID_MEDICAL_CERTIFICATE",
-                        "Atestado médico inválido ou excede o tamanho máximo de 5 MB."));
+                        "Atestado médico inválido. Envie PDF, PNG, JPEG ou WEBP com até 5 MB."));
             }
 
             string? savedStorageKey = null;
@@ -340,7 +371,7 @@ public static class StudentEndpoints
             {
                 await using var stream = new MemoryStream(fileBytes!);
                 savedStorageKey = await fileStorage.SaveStreamAsync(
-                    "medical-certificates",
+                    $"medical-certificates/{student.AcademyId:N}",
                     $"cert-{student.Id:N}",
                     stream,
                     contentType,
@@ -370,7 +401,8 @@ public static class StudentEndpoints
             }
 
             if (!string.IsNullOrWhiteSpace(previousStorageKey)
-                && !string.Equals(previousStorageKey, savedStorageKey, StringComparison.Ordinal))
+                && !string.Equals(previousStorageKey, savedStorageKey, StringComparison.Ordinal)
+                && LgpdService.IsAcademyScopedStorageKey(previousStorageKey, student.AcademyId))
             {
                 try
                 {
@@ -420,6 +452,12 @@ public static class StudentEndpoints
             {
                 return Results.NotFound(
                     new ApiError("STUDENT_NOT_FOUND", "Aluno não encontrado."));
+            }
+
+            if (student.Status == StudentStatus.Anonymized)
+            {
+                return Results.Conflict(
+                    new ApiError("ALREADY_ANONYMIZED", "Titular já anonimizado."));
             }
 
             student.MedicalCertificateStatus = isApproved

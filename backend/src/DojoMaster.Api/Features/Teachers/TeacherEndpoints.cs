@@ -195,6 +195,7 @@ public static class TeacherEndpoints
             var user = new User
             {
                 AcademyId = academyId,
+                FullName = fullName,
                 Email = email,
                 Cpf = normalizedCpf,
                 PhoneWhatsapp = string.IsNullOrWhiteSpace(request.PhoneWhatsapp)
@@ -322,6 +323,7 @@ public static class TeacherEndpoints
 
             if (teacher.User is not null)
             {
+                teacher.User.FullName = fullName;
                 teacher.User.PhoneWhatsapp = string.IsNullOrWhiteSpace(request.PhoneWhatsapp)
                     ? null
                     : request.PhoneWhatsapp.Trim();

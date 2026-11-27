@@ -29,7 +29,12 @@ public static class PublicEnrollmentEndpoints
             }
 
             var clientIp = ResolveClientIp(httpContext);
-            var result = await enrollmentService.EnrollAsync(academy.Id, request, clientIp, cancellationToken);
+            var result = await enrollmentService.EnrollAsync(
+                academy.Id,
+                request,
+                clientIp,
+                isPublicEnrollment: true,
+                ct: cancellationToken);
 
             if (!result.IsSuccess)
             {

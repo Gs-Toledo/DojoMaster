@@ -11,6 +11,7 @@ public sealed class User
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AcademyId { get; set; }
+    public string? FullName { get; set; }
     public string Email { get; set; } = string.Empty;
     public string? Cpf { get; set; }
     public string? Rg { get; set; }

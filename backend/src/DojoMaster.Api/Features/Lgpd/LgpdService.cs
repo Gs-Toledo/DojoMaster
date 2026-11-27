@@ -143,7 +143,7 @@ public sealed class LgpdService(
                 student.WaiverStudentSignatureUrl,
                 student.WaiverGuardianSignatureUrl
             }
-            .Where(IsDeletableStorageKey)
+            .Where(k => IsAcademyScopedStorageKey(k, academyId))
             .Select(k => k!)
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -159,8 +159,14 @@ public sealed class LgpdService(
             db.ComorbidityFlags.RemoveRange(student.ComorbidityFlags);
         }
 
+        // Track linked user IDs before detaching from Student
+        var studentUserId = student.UserId;
+        var guardianUserId = student.GuardianUserId;
+
         // Anonymize PII fields on Student
         student.Status = StudentStatus.Anonymized;
+        student.UserId = null;
+        student.GuardianUserId = null;
         student.FullName = AnonymizedDisplayName;
         student.Cpf = null;
         student.Email = null;
@@ -177,36 +183,15 @@ public sealed class LgpdService(
         student.DeletionRequestedAtUtc ??= utcNow;
         student.AnonymizedAtUtc = utcNow;
 
-        // Deactivate the student's own User only if not guardian (or user) of any other non-anonymized student
-        if (student.UserId is Guid studentUserId)
+        // Deactivate and anonymize Member users only when no other non-anonymized students reference them
+        if (studentUserId is Guid suid)
         {
-            var hasOtherNonAnonymizedLinks = await db.Students
-                .IgnoreQueryFilters()
-                .AnyAsync(
-                    s => s.Id != student.Id
-                        && (s.GuardianUserId == studentUserId || s.UserId == studentUserId)
-                        && s.Status != StudentStatus.Anonymized,
-                    ct);
+            await TryAnonymizeMemberUserAsync(academyId, suid, student.Id, utcNow, storageKeysToDelete, ct);
+        }
 
-            if (!hasOtherNonAnonymizedLinks)
-            {
-                var user = await db.Users
-                    .FirstOrDefaultAsync(u => u.Id == studentUserId && u.AcademyId == academyId, ct);
-
-                if (user is not null)
-                {
-                    user.IsActive = false;
-
-                    var activeTokens = await db.RefreshTokens
-                        .Where(rt => rt.UserId == studentUserId && rt.RevokedAtUtc == null)
-                        .ToListAsync(ct);
-
-                    foreach (var token in activeTokens)
-                    {
-                        token.RevokedAtUtc = utcNow;
-                    }
-                }
-            }
+        if (guardianUserId is Guid guid && guid != studentUserId)
+        {
+            await TryAnonymizeMemberUserAsync(academyId, guid, student.Id, utcNow, storageKeysToDelete, ct);
         }
 
         // Write strictly PII-free LGPD audit trail
@@ -390,7 +375,60 @@ public sealed class LgpdService(
             Comorbidities: comorbidities);
     }
 
-    private static bool IsDeletableStorageKey(string? value)
+    private async Task TryAnonymizeMemberUserAsync(
+        Guid academyId,
+        Guid userId,
+        Guid currentStudentId,
+        DateTime utcNow,
+        List<string> storageKeysToDelete,
+        CancellationToken ct)
+    {
+        var user = await db.Users
+            .FirstOrDefaultAsync(u => u.Id == userId && u.AcademyId == academyId, ct);
+
+        if (user is null || user.Role != UserRole.Member)
+        {
+            return;
+        }
+
+        var hasOtherNonAnonymizedLinks = await db.Students
+            .IgnoreQueryFilters()
+            .AnyAsync(
+                s => s.Id != currentStudentId
+                    && s.Status != StudentStatus.Anonymized
+                    && (s.UserId == userId || s.GuardianUserId == userId),
+                ct);
+
+        if (hasOtherNonAnonymizedLinks)
+        {
+            return;
+        }
+
+        if (IsAcademyScopedStorageKey(user.AvatarUrl, academyId)
+            && !storageKeysToDelete.Contains(user.AvatarUrl!, StringComparer.Ordinal))
+        {
+            storageKeysToDelete.Add(user.AvatarUrl!);
+        }
+
+        user.IsActive = false;
+        user.FullName = AnonymizedDisplayName;
+        user.Email = $"anonymized-{user.Id:N}@anonymized.local";
+        user.Cpf = null;
+        user.Rg = null;
+        user.PhoneWhatsapp = null;
+        user.AvatarUrl = null;
+
+        var activeTokens = await db.RefreshTokens
+            .Where(rt => rt.UserId == userId && rt.RevokedAtUtc == null)
+            .ToListAsync(ct);
+
+        foreach (var token in activeTokens)
+        {
+            token.RevokedAtUtc = utcNow;
+        }
+    }
+
+    internal static bool IsAcademyScopedStorageKey(string? value, Guid academyId)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -398,7 +436,34 @@ public sealed class LgpdService(
         }
 
         var trimmed = value.Trim();
-        return !trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            && !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith('/')
+            || trimmed.StartsWith('\\')
+            || trimmed.Contains("..", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var normalized = trimmed.Replace('\\', '/');
+        var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 3)
+        {
+            return false;
+        }
+
+        var category = segments[0];
+        var isKnownCategory = string.Equals(category, "signatures", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(category, "medical-certificates", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(category, "avatars", StringComparison.OrdinalIgnoreCase);
+
+        if (!isKnownCategory)
+        {
+            return false;
+        }
+
+        var tenantSegment = segments[1];
+        return string.Equals(tenantSegment, academyId.ToString("N"), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(tenantSegment, academyId.ToString("D"), StringComparison.OrdinalIgnoreCase);
     }
 }
