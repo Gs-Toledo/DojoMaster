@@ -433,4 +433,69 @@ public sealed class TeacherAssignmentTests : IClassFixture<ApiTestFactory>
         Assert.NotNull(error);
         Assert.Equal("TEACHER_NOT_FOUND", error.ErrorCode);
     }
+
+    [Fact]
+    public async Task UpdateTeacher_RetainingExistingModality_SucceedsWithoutConflict()
+    {
+        await SeedAcademyWithAdminAsync(
+            slug: "dojo-retain-modality",
+            adminEmail: "admin@retainmod.test",
+            password: "AdminPassword!123");
+
+        using var client = await CreateAuthenticatedClientAsync(
+            "dojo-retain-modality",
+            "admin@retainmod.test",
+            "AdminPassword!123");
+
+        var modalitiesResponse = await client.GetAsync("/api/modalities");
+        Assert.Equal(HttpStatusCode.OK, modalitiesResponse.StatusCode);
+        var modalities = await modalitiesResponse.Content.ReadFromJsonAsync<List<ModalityDto>>();
+        Assert.NotNull(modalities);
+
+        var jiuJitsu = modalities.Single(m => m.Name == "Jiu-Jitsu");
+        var muayThai = modalities.Single(m => m.Name == "Muay Thai");
+
+        var createResponse = await client.PostAsJsonAsync(
+            "/api/teachers",
+            new CreateTeacherRequest(
+                FullName: "Mestre Retain",
+                Email: "retain@retainmod.test",
+                Cpf: null,
+                PhoneWhatsapp: "+5511911112222",
+                Password: "TeacherPassword!123",
+                ModalityIds: [jiuJitsu.Id]));
+
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var created = await createResponse.Content.ReadFromJsonAsync<TeacherDto>();
+        Assert.NotNull(created);
+
+        // Retain Jiu-Jitsu while adding Muay Thai
+        var updateResponse = await client.PutAsJsonAsync(
+            $"/api/teachers/{created.Id}",
+            new UpdateTeacherRequest(
+                FullName: "Mestre Retain Atualizado",
+                IsActive: true,
+                PhoneWhatsapp: "+5511933334444",
+                ModalityIds: [jiuJitsu.Id, muayThai.Id]));
+
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+
+        var updated = await updateResponse.Content.ReadFromJsonAsync<TeacherDto>();
+        Assert.NotNull(updated);
+        Assert.Equal("Mestre Retain Atualizado", updated.FullName);
+        Assert.True(updated.IsActive);
+        Assert.Equal(2, updated.Modalities.Count);
+        Assert.Contains(updated.Modalities, m => m.Id == jiuJitsu.Id);
+        Assert.Contains(updated.Modalities, m => m.Id == muayThai.Id);
+
+        // Verify persisted state
+        var listResponse = await client.GetAsync("/api/teachers");
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        var listed = await listResponse.Content.ReadFromJsonAsync<List<TeacherDto>>();
+        Assert.NotNull(listed);
+        var persisted = Assert.Single(listed, t => t.Id == created.Id);
+        Assert.Equal(2, persisted.Modalities.Count);
+        Assert.Contains(persisted.Modalities, m => m.Id == jiuJitsu.Id);
+        Assert.Contains(persisted.Modalities, m => m.Id == muayThai.Id);
+    }
 }

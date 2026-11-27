@@ -328,22 +328,48 @@ public static class TeacherEndpoints
                 teacher.User.IsActive = request.IsActive;
             }
 
-            db.TeacherModalities.RemoveRange(teacher.TeacherModalities);
-            teacher.TeacherModalities.Clear();
+            var desiredModalityIds = distinctModalityIds.ToHashSet();
+            var toRemove = teacher.TeacherModalities
+                .Where(tm => !desiredModalityIds.Contains(tm.ModalityId))
+                .ToList();
+
+            foreach (var link in toRemove)
+            {
+                teacher.TeacherModalities.Remove(link);
+                db.TeacherModalities.Remove(link);
+            }
+
+            var existingModalityIds = teacher.TeacherModalities
+                .Select(tm => tm.ModalityId)
+                .ToHashSet();
 
             foreach (var modality in modalities)
             {
-                teacher.TeacherModalities.Add(new TeacherModality
+                if (!existingModalityIds.Contains(modality.Id))
                 {
-                    TeacherId = teacher.Id,
-                    ModalityId = modality.Id,
-                    Modality = modality
-                });
+                    teacher.TeacherModalities.Add(new TeacherModality
+                    {
+                        TeacherId = teacher.Id,
+                        ModalityId = modality.Id
+                    });
+                }
             }
 
             await db.SaveChangesAsync(cancellationToken);
 
-            return Results.Ok(ToDto(teacher));
+            var dto = new TeacherDto(
+                teacher.Id,
+                teacher.UserId,
+                teacher.FullName,
+                teacher.User?.Email ?? string.Empty,
+                teacher.User?.PhoneWhatsapp,
+                teacher.IsActive,
+                modalities
+                    .OrderBy(m => m.Name)
+                    .Select(m => new ModalityDto(m.Id, m.Name, m.IsActive))
+                    .ToList());
+
+            return Results.Ok(dto);
         })
         .RequireAuthorization("AdminOnly")
         .WithName("UpdateTeacher");
