@@ -344,6 +344,7 @@ public sealed class EnrollmentAndFamilyTests : IClassFixture<ApiTestFactory>
             password: "AdminPassword!123");
 
         using var client = _factory.CreateClient();
+        // Send a spoofed X-Forwarded-For header to verify it is NOT blindly trusted
         client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.42");
 
         var request = BuildAdultEnrollRequest(
@@ -362,7 +363,8 @@ public sealed class EnrollmentAndFamilyTests : IClassFixture<ApiTestFactory>
         var student = await response.Content.ReadFromJsonAsync<StudentDetailDto>();
         Assert.NotNull(student);
         Assert.NotNull(student.WaiverAcceptedAtUtc);
-        Assert.Equal("203.0.113.42", student.WaiverIp);
+        Assert.False(string.IsNullOrWhiteSpace(student.WaiverIp));
+        Assert.NotEqual("203.0.113.42", student.WaiverIp);
         Assert.NotNull(student.LgpdConsentAcceptedAtUtc);
         Assert.Equal("v1.0", student.LgpdConsentVersion);
         Assert.False(string.IsNullOrWhiteSpace(student.WaiverStudentSignatureUrl));
@@ -373,6 +375,37 @@ public sealed class EnrollmentAndFamilyTests : IClassFixture<ApiTestFactory>
         var savedBytes = await storage.ReadBytesAsync(student.WaiverStudentSignatureUrl);
         Assert.NotNull(savedBytes);
         Assert.NotEmpty(savedBytes);
+    }
+
+    [Fact]
+    public async Task PublicEnroll_WithOversizedSignature_Returns400_InvalidSignature()
+    {
+        await SeedAcademyWithAdminAsync(
+            slug: "dojo-oversized-sig",
+            adminEmail: "admin@oversizedsig.test",
+            password: "AdminPassword!123");
+
+        using var client = _factory.CreateClient();
+
+        var oversizedBytes = new byte[EnrollmentService.MaxSignatureBytes + 1];
+        var oversizedBase64 = Convert.ToBase64String(oversizedBytes);
+
+        var request = BuildAdultEnrollRequest(
+            fullName: "Aluno Assinatura Grande",
+            cpf: "666.777.888-99",
+            email: "oversized@dojo.test",
+            password: "StudentPassword!123",
+            studentSignatureBase64: $"data:image/png;base64,{oversizedBase64}");
+
+        var response = await client.PostAsJsonAsync(
+            "/api/public/academies/dojo-oversized-sig/enroll",
+            request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var error = await response.Content.ReadFromJsonAsync<ApiError>();
+        Assert.NotNull(error);
+        Assert.Equal("INVALID_SIGNATURE", error.ErrorCode);
     }
 
     [Fact]

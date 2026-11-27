@@ -44,14 +44,6 @@ public static class PublicEnrollmentEndpoints
         return app;
     }
 
-    internal static string? ResolveClientIp(HttpContext httpContext)
-    {
-        var forwarded = httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(forwarded))
-        {
-            return forwarded.Split(',')[0].Trim();
-        }
-
-        return httpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
-    }
+    internal static string? ResolveClientIp(HttpContext httpContext) =>
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
 }

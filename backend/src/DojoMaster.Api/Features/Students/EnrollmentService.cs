@@ -123,6 +123,9 @@ public sealed class EnrollmentService(
     AppDbContext db,
     IFileStorage fileStorage) : IEnrollmentService
 {
+    public const int MaxSignatureBytes = 2 * 1024 * 1024; // 2 MB
+    private static readonly int MaxSignatureBase64Length = ((MaxSignatureBytes + 2) / 3) * 4;
+
     public async Task<EnrollmentServiceResult> EnrollAsync(
         Guid academyId,
         EnrollStudentRequest request,
@@ -270,135 +273,196 @@ public sealed class EnrollmentService(
         }
 
         var studentId = Guid.NewGuid();
-        string? studentSignatureUrl = null;
-        string? guardianSignatureUrl = null;
+        byte[]? studentSignatureBytes = null;
+        byte[]? guardianSignatureBytes = null;
 
         if (!string.IsNullOrWhiteSpace(request.WaiverStudentSignatureBase64))
         {
-            try
-            {
-                studentSignatureUrl = await fileStorage.SaveBase64Async(
-                    "signatures",
-                    $"student-{studentId:N}",
-                    request.WaiverStudentSignatureBase64,
-                    "image/png",
-                    ct);
-            }
-            catch (FormatException)
+            if (!TryDecodeSignature(request.WaiverStudentSignatureBase64, out studentSignatureBytes))
             {
                 return EnrollmentServiceResult.Fail(
                     StatusCodes.Status400BadRequest,
                     "INVALID_SIGNATURE",
-                    "Assinatura do aluno em formato inválido.");
+                    "Assinatura do aluno inválida ou excede o tamanho máximo de 2 MB.");
             }
         }
 
         if (!string.IsNullOrWhiteSpace(request.WaiverGuardianSignatureBase64))
         {
-            try
-            {
-                guardianSignatureUrl = await fileStorage.SaveBase64Async(
-                    "signatures",
-                    $"guardian-{studentId:N}",
-                    request.WaiverGuardianSignatureBase64,
-                    "image/png",
-                    ct);
-            }
-            catch (FormatException)
+            if (!TryDecodeSignature(request.WaiverGuardianSignatureBase64, out guardianSignatureBytes))
             {
                 return EnrollmentServiceResult.Fail(
                     StatusCodes.Status400BadRequest,
                     "INVALID_SIGNATURE",
-                    "Assinatura do responsável em formato inválido.");
+                    "Assinatura do responsável inválida ou excede o tamanho máximo de 2 MB.");
             }
         }
 
-        var parqInput = request.Parq ?? new ParqInput(false, false, false, false, false, false, false, false);
-        var hasPositiveParq =
-            parqInput.Q1HeartBp
-            || parqInput.Q2ChestPain
-            || parqInput.Q3Dizziness
-            || parqInput.Q4BoneJoint
-            || parqInput.Q5ContinuousMedication
-            || parqInput.Q6HeartBpTreatment
-            || parqInput.Q7SurgeryOrTreatment
-            || parqInput.Q8OtherReason;
+        var savedStorageKeys = new List<string>();
+        string? studentSignatureUrl = null;
+        string? guardianSignatureUrl = null;
 
-        var student = new Student
+        try
         {
-            Id = studentId,
-            AcademyId = academyId,
-            UserId = userId,
-            GuardianUserId = guardianUserId,
-            FullName = fullName,
-            Cpf = normalizedStudentCpf,
-            BirthDate = request.BirthDate,
-            Sex = request.Sex,
-            AvatarUrl = string.IsNullOrWhiteSpace(request.AvatarUrl) ? null : request.AvatarUrl.Trim(),
-            AddressJson = string.IsNullOrWhiteSpace(request.AddressJson) ? null : request.AddressJson.Trim(),
-            Email = normalizedStudentEmail,
-            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
-            EnrollmentDate = request.EnrollmentDate ?? today,
-            PlanType = request.PlanType,
-            PaymentMethod = request.PaymentMethod,
-            OtherModalityName = string.IsNullOrWhiteSpace(request.OtherModalityName) ? null : request.OtherModalityName.Trim(),
-            Status = StudentStatus.Active,
-            LgpdConsentAcceptedAtUtc = request.LgpdConsentAccepted ? nowUtc : null,
-            LgpdConsentVersion = request.LgpdConsentAccepted
-                ? (string.IsNullOrWhiteSpace(request.LgpdConsentVersion) ? "v1.0" : request.LgpdConsentVersion.Trim())
-                : null,
-            MedicalCertificateStatus = hasPositiveParq
-                ? MedicalCertificateStatus.PendingUpload
-                : MedicalCertificateStatus.NotRequired,
-            LegacyPaperSigned = request.LegacyPaperSigned,
-            WaiverAcceptedAtUtc = request.WaiverAccepted ? nowUtc : null,
-            WaiverIp = request.WaiverAccepted ? clientIp : null,
-            WaiverStudentSignatureUrl = studentSignatureUrl,
-            WaiverGuardianSignatureUrl = guardianSignatureUrl,
-            CreatedAtUtc = nowUtc
-        };
-
-        var parqForm = new ParqForm
-        {
-            AcademyId = academyId,
-            StudentId = student.Id,
-            Q1HeartBp = parqInput.Q1HeartBp,
-            Q2ChestPain = parqInput.Q2ChestPain,
-            Q3Dizziness = parqInput.Q3Dizziness,
-            Q4BoneJoint = parqInput.Q4BoneJoint,
-            Q5ContinuousMedication = parqInput.Q5ContinuousMedication,
-            Q6HeartBpTreatment = parqInput.Q6HeartBpTreatment,
-            Q7SurgeryOrTreatment = parqInput.Q7SurgeryOrTreatment,
-            Q8OtherReason = parqInput.Q8OtherReason,
-            HasPositiveAnswer = hasPositiveParq,
-            Location = string.IsNullOrWhiteSpace(parqInput.Location) ? null : parqInput.Location.Trim(),
-            SignedAtUtc = nowUtc
-        };
-
-        student.ParqForms.Add(parqForm);
-
-        foreach (var modalityId in distinctModalityIds)
-        {
-            student.StudentModalities.Add(new StudentModality
+            if (studentSignatureBytes is not null)
             {
+                await using var stream = new MemoryStream(studentSignatureBytes);
+                studentSignatureUrl = await fileStorage.SaveStreamAsync(
+                    "signatures",
+                    $"student-{studentId:N}",
+                    stream,
+                    "image/png",
+                    ct);
+                savedStorageKeys.Add(studentSignatureUrl);
+            }
+
+            if (guardianSignatureBytes is not null)
+            {
+                await using var stream = new MemoryStream(guardianSignatureBytes);
+                guardianSignatureUrl = await fileStorage.SaveStreamAsync(
+                    "signatures",
+                    $"guardian-{studentId:N}",
+                    stream,
+                    "image/png",
+                    ct);
+                savedStorageKeys.Add(guardianSignatureUrl);
+            }
+
+            var parqInput = request.Parq ?? new ParqInput(false, false, false, false, false, false, false, false);
+            var hasPositiveParq =
+                parqInput.Q1HeartBp
+                || parqInput.Q2ChestPain
+                || parqInput.Q3Dizziness
+                || parqInput.Q4BoneJoint
+                || parqInput.Q5ContinuousMedication
+                || parqInput.Q6HeartBpTreatment
+                || parqInput.Q7SurgeryOrTreatment
+                || parqInput.Q8OtherReason;
+
+            var student = new Student
+            {
+                Id = studentId,
+                AcademyId = academyId,
+                UserId = userId,
+                GuardianUserId = guardianUserId,
+                FullName = fullName,
+                Cpf = normalizedStudentCpf,
+                BirthDate = request.BirthDate,
+                Sex = request.Sex,
+                AvatarUrl = string.IsNullOrWhiteSpace(request.AvatarUrl) ? null : request.AvatarUrl.Trim(),
+                AddressJson = string.IsNullOrWhiteSpace(request.AddressJson) ? null : request.AddressJson.Trim(),
+                Email = normalizedStudentEmail,
+                Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+                EnrollmentDate = request.EnrollmentDate ?? today,
+                PlanType = request.PlanType,
+                PaymentMethod = request.PaymentMethod,
+                OtherModalityName = string.IsNullOrWhiteSpace(request.OtherModalityName) ? null : request.OtherModalityName.Trim(),
+                Status = StudentStatus.Active,
+                LgpdConsentAcceptedAtUtc = request.LgpdConsentAccepted ? nowUtc : null,
+                LgpdConsentVersion = request.LgpdConsentAccepted
+                    ? (string.IsNullOrWhiteSpace(request.LgpdConsentVersion) ? "v1.0" : request.LgpdConsentVersion.Trim())
+                    : null,
+                MedicalCertificateStatus = hasPositiveParq
+                    ? MedicalCertificateStatus.PendingUpload
+                    : MedicalCertificateStatus.NotRequired,
+                LegacyPaperSigned = request.LegacyPaperSigned,
+                WaiverAcceptedAtUtc = request.WaiverAccepted ? nowUtc : null,
+                WaiverIp = request.WaiverAccepted ? clientIp : null,
+                WaiverStudentSignatureUrl = studentSignatureUrl,
+                WaiverGuardianSignatureUrl = guardianSignatureUrl,
+                CreatedAtUtc = nowUtc
+            };
+
+            var parqForm = new ParqForm
+            {
+                AcademyId = academyId,
                 StudentId = student.Id,
-                ModalityId = modalityId
-            });
+                Q1HeartBp = parqInput.Q1HeartBp,
+                Q2ChestPain = parqInput.Q2ChestPain,
+                Q3Dizziness = parqInput.Q3Dizziness,
+                Q4BoneJoint = parqInput.Q4BoneJoint,
+                Q5ContinuousMedication = parqInput.Q5ContinuousMedication,
+                Q6HeartBpTreatment = parqInput.Q6HeartBpTreatment,
+                Q7SurgeryOrTreatment = parqInput.Q7SurgeryOrTreatment,
+                Q8OtherReason = parqInput.Q8OtherReason,
+                HasPositiveAnswer = hasPositiveParq,
+                Location = string.IsNullOrWhiteSpace(parqInput.Location) ? null : parqInput.Location.Trim(),
+                SignedAtUtc = nowUtc
+            };
+
+            student.ParqForms.Add(parqForm);
+
+            foreach (var modalityId in distinctModalityIds)
+            {
+                student.StudentModalities.Add(new StudentModality
+                {
+                    StudentId = student.Id,
+                    ModalityId = modalityId
+                });
+            }
+
+            foreach (var teacherId in distinctTeacherIds)
+            {
+                student.StudentTeachers.Add(new StudentTeacher
+                {
+                    StudentId = student.Id,
+                    TeacherId = teacherId
+                });
+            }
+
+            db.Students.Add(student);
+            await db.SaveChangesAsync(ct);
+
+            return EnrollmentServiceResult.Ok(ToDetailDto(student, today));
+        }
+        catch
+        {
+            foreach (var key in savedStorageKeys)
+            {
+                try
+                {
+                    await fileStorage.DeleteAsync(key, CancellationToken.None);
+                }
+                catch
+                {
+                    // Best-effort orphan cleanup; preserve original exception.
+                }
+            }
+
+            throw;
+        }
+    }
+
+    private static bool TryDecodeSignature(string base64Content, out byte[]? bytes)
+    {
+        bytes = null;
+        var raw = base64Content.Trim();
+        var commaIndex = raw.IndexOf(',');
+        if (commaIndex >= 0)
+        {
+            raw = raw[(commaIndex + 1)..];
         }
 
-        foreach (var teacherId in distinctTeacherIds)
+        if (raw.Length == 0 || raw.Length > MaxSignatureBase64Length)
         {
-            student.StudentTeachers.Add(new StudentTeacher
-            {
-                StudentId = student.Id,
-                TeacherId = teacherId
-            });
+            return false;
         }
 
-        db.Students.Add(student);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            var decoded = Convert.FromBase64String(raw);
+            if (decoded.Length == 0 || decoded.Length > MaxSignatureBytes)
+            {
+                return false;
+            }
 
-        return EnrollmentServiceResult.Ok(ToDetailDto(student, today));
+            bytes = decoded;
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     private async Task<User?> FindOrCreateMemberUserAsync(
