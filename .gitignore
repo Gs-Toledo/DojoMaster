@@ -1,0 +1,26 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Node / Next.js / React Native
+node_modules/
+.next/
+.expo/
+dist/
+build/
+
+# Environment & Secrets
+.env
+.env.local
+appsettings.Development.json
+appsettings.Local.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
