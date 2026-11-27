@@ -3,6 +3,7 @@ using DojoMaster.Api.Common;
 using DojoMaster.Api.Data;
 using DojoMaster.Api.Features.Academies;
 using DojoMaster.Api.Features.Auth;
+using DojoMaster.Api.Features.Teachers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -66,6 +67,7 @@ app.UseAuthorization();
 
 app.MapAcademyEndpoints();
 app.MapAuthEndpoints();
+app.MapTeacherEndpoints();
 
 app.Run();
 
