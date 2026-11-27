@@ -88,6 +88,7 @@ public sealed class Student
     public ICollection<StudentModality> StudentModalities { get; set; } = new List<StudentModality>();
     public ICollection<StudentTeacher> StudentTeachers { get; set; } = new List<StudentTeacher>();
     public ICollection<ParqForm> ParqForms { get; set; } = new List<ParqForm>();
+    public ICollection<ComorbidityFlag> ComorbidityFlags { get; set; } = new List<ComorbidityFlag>();
 }
 
 public sealed class StudentModality

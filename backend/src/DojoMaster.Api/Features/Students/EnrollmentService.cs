@@ -2,6 +2,7 @@ using DojoMaster.Api.Common;
 using DojoMaster.Api.Common.Storage;
 using DojoMaster.Api.Data;
 using DojoMaster.Api.Data.Entities;
+using DojoMaster.Api.Features.Comorbidities;
 using Microsoft.EntityFrameworkCore;
 
 namespace DojoMaster.Api.Features.Students;
@@ -64,6 +65,10 @@ public sealed record ParqFormDto(
     string? Location,
     DateTime SignedAtUtc);
 
+public sealed record StudentModalitySummaryDto(Guid Id, string Name);
+
+public sealed record StudentTeacherSummaryDto(Guid Id, string FullName);
+
 public sealed record StudentDetailDto(
     Guid Id,
     Guid AcademyId,
@@ -95,7 +100,11 @@ public sealed record StudentDetailDto(
     string? LgpdConsentVersion,
     ParqFormDto? LatestParq,
     IReadOnlyList<Guid> ModalityIds,
-    IReadOnlyList<Guid> TeacherIds);
+    IReadOnlyList<Guid> TeacherIds,
+    string? MedicalCertificatePresignedUrl = null,
+    IReadOnlyList<StudentModalitySummaryDto>? Modalities = null,
+    IReadOnlyList<StudentTeacherSummaryDto>? Teachers = null,
+    IReadOnlyList<ComorbidityFlagDto>? ComorbidityFlags = null);
 
 public sealed record EnrollmentServiceResult(
     bool IsSuccess,
@@ -547,7 +556,10 @@ public sealed class EnrollmentService(
         return newUser;
     }
 
-    public static StudentDetailDto ToDetailDto(Student student, DateOnly today)
+    public static StudentDetailDto ToDetailDto(
+        Student student,
+        DateOnly today,
+        IFileStorage? fileStorage = null)
     {
         var latestParq = student.ParqForms
             .OrderByDescending(p => p.SignedAtUtc)
@@ -572,6 +584,29 @@ public sealed class EnrollmentService(
             student.BirthDate,
             today,
             isAnonymized: student.Status == StudentStatus.Anonymized);
+
+        var presignedCertUrl = !string.IsNullOrWhiteSpace(student.MedicalCertificateUrl) && fileStorage is not null
+            ? fileStorage.GetPresignedUrl(student.MedicalCertificateUrl, TimeSpan.FromMinutes(15))
+            : null;
+
+        var modalities = student.StudentModalities
+            .Where(sm => sm.Modality is not null)
+            .Select(sm => new StudentModalitySummaryDto(sm.ModalityId, sm.Modality!.Name))
+            .OrderBy(m => m.Name)
+            .ToList();
+
+        var teachers = student.StudentTeachers
+            .Where(st => st.Teacher is not null)
+            .Select(st => new StudentTeacherSummaryDto(st.TeacherId, st.Teacher!.FullName))
+            .OrderBy(t => t.FullName)
+            .ToList();
+
+        var activeComorbidities = student.ComorbidityFlags
+            .Where(c => c.IsActive)
+            .OrderByDescending(c => c.Severity)
+            .ThenByDescending(c => c.CreatedAtUtc)
+            .Select(ComorbidityEndpoints.ToDto)
+            .ToList();
 
         return new StudentDetailDto(
             student.Id,
@@ -604,7 +639,11 @@ public sealed class EnrollmentService(
             student.LgpdConsentVersion,
             latestParq,
             student.StudentModalities.Select(sm => sm.ModalityId).ToList(),
-            student.StudentTeachers.Select(st => st.TeacherId).ToList());
+            student.StudentTeachers.Select(st => st.TeacherId).ToList(),
+            presignedCertUrl,
+            modalities,
+            teachers,
+            activeComorbidities);
     }
 
     public static string? NormalizeEmail(string? email) =>

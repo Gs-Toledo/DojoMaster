@@ -4,6 +4,7 @@ using DojoMaster.Api.Common.Storage;
 using DojoMaster.Api.Data;
 using DojoMaster.Api.Features.Academies;
 using DojoMaster.Api.Features.Auth;
+using DojoMaster.Api.Features.Comorbidities;
 using DojoMaster.Api.Features.Students;
 using DojoMaster.Api.Features.Teachers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -74,6 +75,7 @@ app.MapAuthEndpoints();
 app.MapTeacherEndpoints();
 app.MapPublicEnrollmentEndpoints();
 app.MapStudentEndpoints();
+app.MapComorbidityEndpoints();
 
 app.Run();
 

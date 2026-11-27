@@ -21,6 +21,7 @@ public sealed class AppDbContext(
     public DbSet<StudentModality> StudentModalities => Set<StudentModality>();
     public DbSet<StudentTeacher> StudentTeachers => Set<StudentTeacher>();
     public DbSet<ParqForm> ParqForms => Set<ParqForm>();
+    public DbSet<ComorbidityFlag> ComorbidityFlags => Set<ComorbidityFlag>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -320,6 +321,42 @@ public sealed class AppDbContext(
                 .HasMaxLength(200);
 
             entity.HasQueryFilter(p => CurrentAcademyId == null || p.AcademyId == CurrentAcademyId);
+        });
+
+        modelBuilder.Entity<ComorbidityFlag>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+
+            entity.HasOne(c => c.Academy)
+                .WithMany()
+                .HasForeignKey(c => c.AcademyId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(c => c.Student)
+                .WithMany(s => s.ComorbidityFlags)
+                .HasForeignKey(c => c.StudentId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(c => c.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(c => c.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.Property(c => c.Title)
+                .IsRequired()
+                .HasMaxLength(150);
+
+            entity.Property(c => c.Description)
+                .HasMaxLength(1000);
+
+            entity.Property(c => c.Severity)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(c => c.IsActive)
+                .HasDefaultValue(true);
+
+            entity.HasQueryFilter(c => CurrentAcademyId == null || c.AcademyId == CurrentAcademyId);
         });
     }
 }
