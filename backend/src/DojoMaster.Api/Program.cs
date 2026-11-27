@@ -1,8 +1,10 @@
 using System.Text;
 using DojoMaster.Api.Common;
+using DojoMaster.Api.Common.Storage;
 using DojoMaster.Api.Data;
 using DojoMaster.Api.Features.Academies;
 using DojoMaster.Api.Features.Auth;
+using DojoMaster.Api.Features.Students;
 using DojoMaster.Api.Features.Teachers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +15,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
+builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 
@@ -68,6 +72,8 @@ app.UseAuthorization();
 app.MapAcademyEndpoints();
 app.MapAuthEndpoints();
 app.MapTeacherEndpoints();
+app.MapPublicEnrollmentEndpoints();
+app.MapStudentEndpoints();
 
 app.Run();
 

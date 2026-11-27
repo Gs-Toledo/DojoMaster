@@ -17,6 +17,10 @@ public sealed class AppDbContext(
     public DbSet<Modality> Modalities => Set<Modality>();
     public DbSet<Teacher> Teachers => Set<Teacher>();
     public DbSet<TeacherModality> TeacherModalities => Set<TeacherModality>();
+    public DbSet<Student> Students => Set<Student>();
+    public DbSet<StudentModality> StudentModalities => Set<StudentModality>();
+    public DbSet<StudentTeacher> StudentTeachers => Set<StudentTeacher>();
+    public DbSet<ParqForm> ParqForms => Set<ParqForm>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -182,6 +186,140 @@ public sealed class AppDbContext(
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasQueryFilter(tm => CurrentAcademyId == null || tm.Teacher!.AcademyId == CurrentAcademyId);
+        });
+
+        modelBuilder.Entity<Student>(entity =>
+        {
+            entity.HasKey(s => s.Id);
+
+            entity.HasOne(s => s.Academy)
+                .WithMany()
+                .HasForeignKey(s => s.AcademyId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(s => s.User)
+                .WithMany()
+                .HasForeignKey(s => s.UserId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(s => s.GuardianUser)
+                .WithMany()
+                .HasForeignKey(s => s.GuardianUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.Property(s => s.FullName)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(s => s.Cpf)
+                .HasMaxLength(14);
+
+            entity.Property(s => s.Email)
+                .HasMaxLength(256);
+
+            entity.Property(s => s.Phone)
+                .HasMaxLength(32);
+
+            entity.Property(s => s.AvatarUrl)
+                .HasMaxLength(500);
+
+            entity.Property(s => s.OtherModalityName)
+                .HasMaxLength(150);
+
+            entity.Property(s => s.LgpdConsentVersion)
+                .HasMaxLength(32);
+
+            entity.Property(s => s.MedicalCertificateUrl)
+                .HasMaxLength(500);
+
+            entity.Property(s => s.WaiverIp)
+                .HasMaxLength(64);
+
+            entity.Property(s => s.WaiverStudentSignatureUrl)
+                .HasMaxLength(500);
+
+            entity.Property(s => s.WaiverGuardianSignatureUrl)
+                .HasMaxLength(500);
+
+            entity.Property(s => s.Sex)
+                .HasConversion<string>()
+                .HasMaxLength(16);
+
+            entity.Property(s => s.PlanType)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(s => s.PaymentMethod)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(s => s.Status)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(s => s.MedicalCertificateStatus)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.HasIndex(s => new { s.AcademyId, s.Cpf })
+                .IsUnique()
+                .HasFilter("\"Cpf\" IS NOT NULL");
+
+            entity.HasQueryFilter(s => CurrentAcademyId == null || s.AcademyId == CurrentAcademyId);
+        });
+
+        modelBuilder.Entity<StudentModality>(entity =>
+        {
+            entity.HasKey(sm => new { sm.StudentId, sm.ModalityId });
+
+            entity.HasOne(sm => sm.Student)
+                .WithMany(s => s.StudentModalities)
+                .HasForeignKey(sm => sm.StudentId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(sm => sm.Modality)
+                .WithMany()
+                .HasForeignKey(sm => sm.ModalityId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasQueryFilter(sm => CurrentAcademyId == null || sm.Student!.AcademyId == CurrentAcademyId);
+        });
+
+        modelBuilder.Entity<StudentTeacher>(entity =>
+        {
+            entity.HasKey(st => new { st.StudentId, st.TeacherId });
+
+            entity.HasOne(st => st.Student)
+                .WithMany(s => s.StudentTeachers)
+                .HasForeignKey(st => st.StudentId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(st => st.Teacher)
+                .WithMany()
+                .HasForeignKey(st => st.TeacherId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasQueryFilter(st => CurrentAcademyId == null || st.Student!.AcademyId == CurrentAcademyId);
+        });
+
+        modelBuilder.Entity<ParqForm>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+
+            entity.HasOne(p => p.Academy)
+                .WithMany()
+                .HasForeignKey(p => p.AcademyId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(p => p.Student)
+                .WithMany(s => s.ParqForms)
+                .HasForeignKey(p => p.StudentId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(p => p.Location)
+                .HasMaxLength(200);
+
+            entity.HasQueryFilter(p => CurrentAcademyId == null || p.AcademyId == CurrentAcademyId);
         });
     }
 }
