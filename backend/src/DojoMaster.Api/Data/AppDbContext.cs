@@ -22,6 +22,7 @@ public sealed class AppDbContext(
     public DbSet<StudentTeacher> StudentTeachers => Set<StudentTeacher>();
     public DbSet<ParqForm> ParqForms => Set<ParqForm>();
     public DbSet<ComorbidityFlag> ComorbidityFlags => Set<ComorbidityFlag>();
+    public DbSet<LgpdAuditLog> LgpdAuditLogs => Set<LgpdAuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -357,6 +358,28 @@ public sealed class AppDbContext(
                 .HasDefaultValue(true);
 
             entity.HasQueryFilter(c => CurrentAcademyId == null || c.AcademyId == CurrentAcademyId);
+        });
+
+        modelBuilder.Entity<LgpdAuditLog>(entity =>
+        {
+            entity.HasKey(l => l.Id);
+
+            entity.HasOne(l => l.Academy)
+                .WithMany()
+                .HasForeignKey(l => l.AcademyId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(l => l.Action)
+                .HasConversion<string>()
+                .HasMaxLength(64);
+
+            entity.Property(l => l.PerformedByRole)
+                .IsRequired()
+                .HasMaxLength(64);
+
+            entity.HasIndex(l => new { l.AcademyId, l.SubjectStudentId });
+
+            entity.HasQueryFilter(l => CurrentAcademyId == null || l.AcademyId == CurrentAcademyId);
         });
     }
 }

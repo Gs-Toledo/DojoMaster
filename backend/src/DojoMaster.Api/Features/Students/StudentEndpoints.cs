@@ -8,6 +8,8 @@ namespace DojoMaster.Api.Features.Students;
 
 public sealed record UpdateStudentTeachersRequest(IReadOnlyList<Guid> TeacherIds);
 
+public sealed record UpdateStudentStatusRequest(string Status);
+
 public sealed record UploadMedicalCertificateRequest(string FileBase64, string ContentType);
 
 public sealed record MedicalCertificateReviewRequest(string Decision, DateOnly? ValidUntil);
@@ -211,6 +213,80 @@ public static class StudentEndpoints
         })
         .RequireAuthorization("AdminOnly")
         .WithName("UpdateStudentTeachers");
+
+        app.MapPatch("/api/students/{id:guid}/status", async (
+            Guid id,
+            UpdateStudentStatusRequest request,
+            ITenantContext tenantContext,
+            AppDbContext db,
+            IFileStorage fileStorage,
+            CancellationToken cancellationToken) =>
+        {
+            if (tenantContext.AcademyId is null)
+            {
+                return Results.Json(
+                    new ApiError("FORBIDDEN", "Você não tem permissão para acessar este recurso."),
+                    statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var rawStatus = request.Status?.Trim();
+            if (string.IsNullOrWhiteSpace(rawStatus)
+                || int.TryParse(rawStatus, out _)
+                || !Enum.TryParse<StudentStatus>(rawStatus, ignoreCase: true, out var parsedStatus)
+                || !Enum.IsDefined(parsedStatus)
+                || parsedStatus == StudentStatus.Anonymized)
+            {
+                return Results.BadRequest(
+                    new ApiError("INVALID_STATUS", "Status inválido. Informe 'Active', 'Paused' ou 'Inactive'."));
+            }
+
+            var student = await IncludeStudentDetails(db.Students)
+                .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+            if (student is null)
+            {
+                return Results.NotFound(
+                    new ApiError("STUDENT_NOT_FOUND", "Aluno não encontrado."));
+            }
+
+            if (student.Status == StudentStatus.Anonymized)
+            {
+                return Results.Conflict(
+                    new ApiError("ALREADY_ANONYMIZED", "Não é possível alterar o status de um titular anonimizado."));
+            }
+
+            student.Status = parsedStatus;
+
+            if (parsedStatus == StudentStatus.Inactive)
+            {
+                var utcNow = DateTime.UtcNow;
+                var retentionDays = await db.Academies
+                    .AsNoTracking()
+                    .Where(a => a.Id == student.AcademyId)
+                    .Select(a => a.DefaultRetentionDays)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (retentionDays <= 0)
+                {
+                    retentionDays = 1825;
+                }
+
+                student.InactivatedAtUtc = utcNow;
+                student.DataRetentionUntilUtc = utcNow.AddDays(retentionDays);
+            }
+            else
+            {
+                student.InactivatedAtUtc = null;
+                student.DataRetentionUntilUtc = null;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            return Results.Ok(EnrollmentService.ToDetailDto(student, today, fileStorage));
+        })
+        .RequireAuthorization("AdminOnly")
+        .WithName("UpdateStudentStatus");
 
         app.MapPost("/api/students/{id:guid}/medical-certificate", async (
             Guid id,

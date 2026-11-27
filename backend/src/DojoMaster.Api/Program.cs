@@ -5,6 +5,7 @@ using DojoMaster.Api.Data;
 using DojoMaster.Api.Features.Academies;
 using DojoMaster.Api.Features.Auth;
 using DojoMaster.Api.Features.Comorbidities;
+using DojoMaster.Api.Features.Lgpd;
 using DojoMaster.Api.Features.Pdf;
 using DojoMaster.Api.Features.Students;
 using DojoMaster.Api.Features.Teachers;
@@ -23,6 +24,8 @@ builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
 builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
 builder.Services.AddSingleton<IEnrollmentPdfGenerator, QuestPdfEnrollmentPdfGenerator>();
+builder.Services.AddScoped<ILgpdService, LgpdService>();
+builder.Services.AddHostedService<RetentionPurgeWorker>();
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 
@@ -82,6 +85,7 @@ app.MapPublicEnrollmentEndpoints();
 app.MapStudentEndpoints();
 app.MapComorbidityEndpoints();
 app.MapPdfEndpoints();
+app.MapLgpdEndpoints();
 
 app.Run();
 
