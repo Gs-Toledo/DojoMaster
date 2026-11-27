@@ -270,4 +270,26 @@ public sealed class AuthAndRbacTests : IClassFixture<ApiTestFactory>
         Assert.NotNull(error);
         Assert.Equal("INVALID_CREDENTIALS", error.ErrorCode);
     }
+
+    [Fact]
+    public async Task Login_WithEmailContainingAnotherUsersCpfDigits_Returns401Unauthorized()
+    {
+        await SeedAcademyAndUserAsync(
+            slug: "dojo-disjoint-login",
+            email: "victim@dojo.test",
+            cpf: "12345678901",
+            password: "VictimPassword!123",
+            role: UserRole.Member);
+
+        using var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/login",
+            new LoginRequest("dojo-disjoint-login", "12345678901@attacker.test", "VictimPassword!123"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+        var error = await response.Content.ReadFromJsonAsync<ApiError>();
+        Assert.NotNull(error);
+        Assert.Equal("INVALID_CREDENTIALS", error.ErrorCode);
+    }
 }

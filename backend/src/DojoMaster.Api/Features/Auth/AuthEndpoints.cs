@@ -1,5 +1,6 @@
 using DojoMaster.Api.Common;
 using DojoMaster.Api.Data;
+using DojoMaster.Api.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace DojoMaster.Api.Features.Auth;
@@ -41,18 +42,31 @@ public static class AuthEndpoints
                     statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            var emailLower = normalizedIdentifier.ToLowerInvariant();
-            var cpfDigits = new string(normalizedIdentifier.Where(char.IsDigit).ToArray());
-
-            var user = await db.Users
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    u => u.AcademyId == academy.Id
-                        && u.IsActive
-                        && (u.Email.ToLower() == emailLower
-                            || (cpfDigits.Length > 0 && u.Cpf == cpfDigits)
-                            || u.Cpf == normalizedIdentifier),
-                    cancellationToken);
+            User? user;
+            if (normalizedIdentifier.Contains('@'))
+            {
+                var emailLower = normalizedIdentifier.ToLowerInvariant();
+                user = await db.Users
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        u => u.AcademyId == academy.Id
+                            && u.IsActive
+                            && u.Email.ToLower() == emailLower,
+                        cancellationToken);
+            }
+            else
+            {
+                var cpfDigits = new string(normalizedIdentifier.Where(char.IsDigit).ToArray());
+                user = cpfDigits.Length == 11
+                    ? await db.Users
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(
+                            u => u.AcademyId == academy.Id
+                                && u.IsActive
+                                && (u.Cpf == cpfDigits || u.Cpf == normalizedIdentifier),
+                            cancellationToken)
+                    : null;
+            }
 
             if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             {

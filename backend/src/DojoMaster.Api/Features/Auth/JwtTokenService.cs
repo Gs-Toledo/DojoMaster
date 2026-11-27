@@ -52,6 +52,7 @@ public sealed class JwtTokenService(AppDbContext db, IOptions<JwtOptions> option
 
         var tokenHash = HashToken(refreshToken.Trim());
         var existing = await db.RefreshTokens
+            .AsNoTracking()
             .Include(rt => rt.User)
             .FirstOrDefaultAsync(rt => rt.TokenHash == tokenHash, ct);
 
@@ -65,7 +66,16 @@ public sealed class JwtTokenService(AppDbContext db, IOptions<JwtOptions> option
             return null;
         }
 
-        existing.RevokedAtUtc = now;
+        var updatedRows = await db.RefreshTokens
+            .Where(rt => rt.Id == existing.Id && rt.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(rt => rt.RevokedAtUtc, now),
+                ct);
+
+        if (updatedRows != 1)
+        {
+            return null;
+        }
 
         var response = CreateTokenPair(existing.User, out var replacementEntity);
         db.RefreshTokens.Add(replacementEntity);
