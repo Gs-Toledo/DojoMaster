@@ -14,11 +14,11 @@ public sealed class HttpTenantContext(IHttpContextAccessor httpContextAccessor) 
     public Guid? AcademyId => TryParseGuidClaim("academy_id");
 
     public Guid? UserId =>
-        TryParseGuidClaim(ClaimTypes.NameIdentifier) ?? TryParseGuidClaim("sub");
+        TryParseGuidClaim("sub") ?? TryParseGuidClaim(ClaimTypes.NameIdentifier);
 
     public string? Role =>
-        httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.Role)
-        ?? httpContextAccessor.HttpContext?.User.FindFirstValue("role");
+        httpContextAccessor.HttpContext?.User.FindFirstValue("role")
+        ?? httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.Role);
 
     private Guid? TryParseGuidClaim(string claimType)
     {
