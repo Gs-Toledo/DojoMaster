@@ -256,13 +256,13 @@ public sealed partial class OfficialEnrollmentPdfDocument(EnrollmentPdfModel mod
         page.Footer().Element(c => ComposeFooter(c, 2));
 
         var parq = model.Parq;
-        bool[] answers =
+        bool?[] answers =
         [
-            parq?.Q1HeartBp ?? false,
-            parq?.Q2ChestPain ?? false,
-            parq?.Q3Dizziness ?? false,
-            parq?.Q4BoneJoint ?? false,
-            parq?.Q5ContinuousMedication ?? false
+            parq?.Q1HeartBp,
+            parq?.Q2ChestPain,
+            parq?.Q3Dizziness,
+            parq?.Q4BoneJoint,
+            parq?.Q5ContinuousMedication
         ];
 
         page.Content().PaddingVertical(12).Column(col =>
@@ -291,11 +291,11 @@ public sealed partial class OfficialEnrollmentPdfDocument(EnrollmentPdfModel mod
         page.Footer().Element(c => ComposeFooter(c, 3));
 
         var parq = model.Parq;
-        bool[] answers =
+        bool?[] answers =
         [
-            parq?.Q6HeartBpTreatment ?? false,
-            parq?.Q7SurgeryOrTreatment ?? false,
-            parq?.Q8OtherReason ?? false
+            parq?.Q6HeartBpTreatment,
+            parq?.Q7SurgeryOrTreatment,
+            parq?.Q8OtherReason
         ];
 
         page.Content().PaddingVertical(12).Column(col =>
@@ -396,10 +396,10 @@ public sealed partial class OfficialEnrollmentPdfDocument(EnrollmentPdfModel mod
             .FontColor(_secondaryColor);
     }
 
-    private void ComposeParqQuestionBox(IContainer container, string questionText, bool isYes)
+    private void ComposeParqQuestionBox(IContainer container, string questionText, bool? isYes)
     {
-        var simMarker = isYes ? "[X]" : "[ ]";
-        var naoMarker = isYes ? "[ ]" : "[X]";
+        var simMarker = isYes == true ? "[X]" : "[ ]";
+        var naoMarker = isYes == false ? "[X]" : "[ ]";
 
         container.Border(1).BorderColor("#D1D5DB").Padding(10).Column(col =>
         {

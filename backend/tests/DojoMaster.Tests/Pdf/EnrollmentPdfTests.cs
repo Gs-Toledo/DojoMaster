@@ -184,6 +184,53 @@ public sealed class EnrollmentPdfTests : IClassFixture<ApiTestFactory>
     }
 
     [Fact]
+    public void GeneratePdf_WhenParqIsNull_RendersUncheckedSimAndNaoBoxesOnPages2And3()
+    {
+        IEnrollmentPdfGenerator generator = new QuestPdfEnrollmentPdfGenerator();
+
+        var model = new EnrollmentPdfModel(
+            Academy: new AcademyPdfBranding(
+                AcademyName: "CT Legacy Paper",
+                AddressDisplay: "Rua Exemplo, 42 - Niterói/RJ",
+                PrimaryColor: "#B91C1C",
+                SecondaryColor: "#1E293B"),
+            Student: new StudentPdfInfo(
+                FullName: "Aluno Ficha Papel",
+                Cpf: "555.666.777-88",
+                BirthDate: new DateOnly(1990, 6, 15),
+                Sex: Sex.M,
+                AddressDisplay: null,
+                Email: "legado@example.test",
+                Phone: null,
+                EnrollmentDate: new DateOnly(2026, 11, 27),
+                SelectedModalities: ["Jiu-Jitsu"],
+                OtherModalityName: null,
+                PlanType: PlanType.Mensal,
+                PaymentMethod: PaymentMethodPreference.Cash,
+                IsMinor: false),
+            Guardian: null,
+            Parq: null);
+
+        var pdfBytes = generator.Generate(model);
+
+        using var document = PdfDocument.Open(pdfBytes);
+        Assert.Equal(4, document.NumberOfPages);
+
+        var page2 = document.GetPage(2).Text;
+        var page3 = document.GetPage(3).Text;
+
+        Assert.DoesNotContain("[X] SIM", page2);
+        Assert.DoesNotContain("[X] NÃO", page2);
+        Assert.Contains("[ ] SIM", page2);
+        Assert.Contains("[ ] NÃO", page2);
+
+        Assert.DoesNotContain("[X] SIM", page3);
+        Assert.DoesNotContain("[X] NÃO", page3);
+        Assert.Contains("[ ] SIM", page3);
+        Assert.Contains("[ ] NÃO", page3);
+    }
+
+    [Fact]
     public async Task GetEnrollmentPdfEndpoint_AsStudentOwner_ReturnsApplicationPdf()
     {
         await SeedAcademyWithAdminAsync(
