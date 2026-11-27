@@ -5,11 +5,15 @@ using DojoMaster.Api.Data;
 using DojoMaster.Api.Features.Academies;
 using DojoMaster.Api.Features.Auth;
 using DojoMaster.Api.Features.Comorbidities;
+using DojoMaster.Api.Features.Pdf;
 using DojoMaster.Api.Features.Students;
 using DojoMaster.Api.Features.Teachers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using QuestPDF.Infrastructure;
+
+QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,6 +22,7 @@ builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
 builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
+builder.Services.AddSingleton<IEnrollmentPdfGenerator, QuestPdfEnrollmentPdfGenerator>();
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 
@@ -76,6 +81,7 @@ app.MapTeacherEndpoints();
 app.MapPublicEnrollmentEndpoints();
 app.MapStudentEndpoints();
 app.MapComorbidityEndpoints();
+app.MapPdfEndpoints();
 
 app.Run();
 
