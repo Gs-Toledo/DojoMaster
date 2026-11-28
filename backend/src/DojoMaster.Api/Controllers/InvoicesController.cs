@@ -1,0 +1,41 @@
+using DojoMaster.Services.DTOs;
+using DojoMaster.Services.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace DojoMaster.Api.Controllers;
+
+[Route("api/invoices")]
+[Authorize(Policy = "AdminOnly")]
+public sealed class InvoicesController(IInvoiceService invoiceService) : ApiControllerBase
+{
+    [HttpGet]
+    public async Task<IActionResult> List(
+        [FromQuery] Guid? studentId,
+        [FromQuery] string? status,
+        CancellationToken cancellationToken)
+    {
+        var result = await invoiceService.ListAsync(studentId, status, cancellationToken);
+        return FromResult(result);
+    }
+
+    [HttpPost("{id:guid}/pay-manual")]
+    public async Task<IActionResult> PayManual(
+        Guid id,
+        [FromBody] ManualPayInvoiceRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await invoiceService.MarkAsPaidManuallyAsync(id, request, cancellationToken);
+        return FromResult(result);
+    }
+
+    [HttpPost("{id:guid}/waive")]
+    public async Task<IActionResult> Waive(
+        Guid id,
+        [FromBody] WaiveInvoiceRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await invoiceService.WaiveAsync(id, request, cancellationToken);
+        return FromResult(result);
+    }
+}

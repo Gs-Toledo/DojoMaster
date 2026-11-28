@@ -1,3 +1,4 @@
+using DojoMaster.Infrastructure.Gateways;
 using DojoMaster.Infrastructure.Pdf;
 using DojoMaster.Infrastructure.Persistence;
 using DojoMaster.Infrastructure.Persistence.Repositories;
@@ -35,7 +36,13 @@ public static class DependencyInjection
         services.AddScoped<IStudentRepository, StudentRepository>();
         services.AddScoped<IComorbidityRepository, ComorbidityRepository>();
         services.AddScoped<ILgpdAuditLogRepository, LgpdAuditLogRepository>();
+        services.AddScoped<IPlanRepository, PlanRepository>();
+        services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
+        services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+        services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
 
+        services.AddSingleton<FakePaymentGateway>();
+        services.AddSingleton<IPaymentGateway>(sp => sp.GetRequiredService<FakePaymentGateway>());
         services.AddSingleton<IFileStorage, LocalFileStorage>();
         services.AddSingleton<IEnrollmentPdfGenerator, QuestPdfEnrollmentPdfGenerator>();
         services.AddHostedService<RetentionPurgeWorker>();

@@ -1,0 +1,192 @@
+using DojoMaster.Domain.Entities;
+using DojoMaster.Domain.Enums;
+using DojoMaster.Services.Abstractions;
+using DojoMaster.Services.Abstractions.Repositories;
+using DojoMaster.Services.Common;
+using DojoMaster.Services.DTOs;
+
+namespace DojoMaster.Services.Services;
+
+public interface ISubscriptionService
+{
+    Task<ServiceResult<SubscriptionDto>> CreateAsync(
+        CreateSubscriptionRequest request,
+        CancellationToken ct = default);
+
+    Task<ServiceResult<IReadOnlyList<SubscriptionDto>>> ListAsync(
+        Guid? studentId,
+        CancellationToken ct = default);
+}
+
+public sealed class SubscriptionService(
+    ITenantContext tenantContext,
+    IStudentRepository studentRepository,
+    IPlanRepository planRepository,
+    ISubscriptionRepository subscriptionRepository,
+    IInvoiceRepository invoiceRepository,
+    IPaymentGateway paymentGateway,
+    IUnitOfWork unitOfWork) : ISubscriptionService
+{
+    public async Task<ServiceResult<SubscriptionDto>> CreateAsync(
+        CreateSubscriptionRequest request,
+        CancellationToken ct = default)
+    {
+        if (tenantContext.AcademyId is not Guid academyId)
+        {
+            return ServiceResult<SubscriptionDto>.Forbidden();
+        }
+
+        if (request.DueDay is < 1 or > 28
+            || request.DiscountCents < 0
+            || !Enum.IsDefined(request.PaymentMethod))
+        {
+            return ServiceResult<SubscriptionDto>.BadRequest(
+                "INVALID_REQUEST",
+                "Dados da assinatura inválidos. O dia de vencimento deve estar entre 1 e 28 e o desconto não pode ser negativo.");
+        }
+
+        var student = await studentRepository.GetByIdNoTrackingAsync(request.StudentId, ct);
+        if (student is null)
+        {
+            return ServiceResult<SubscriptionDto>.NotFound("STUDENT_NOT_FOUND", "Aluno não encontrado.");
+        }
+
+        if (student.Status == StudentStatus.Anonymized)
+        {
+            return ServiceResult<SubscriptionDto>.Conflict("ALREADY_ANONYMIZED", "Titular já anonimizado.");
+        }
+
+        var plan = await planRepository.GetByIdNoTrackingAsync(request.PlanId, ct);
+        if (plan is null)
+        {
+            return ServiceResult<SubscriptionDto>.NotFound("PLAN_NOT_FOUND", "Plano não encontrado.");
+        }
+
+        var netAmountCents = Math.Max(0, plan.AmountCents - request.DiscountCents);
+        var firstDueDate = request.FirstDueDate ?? ComputeDefaultFirstDueDate(request.DueDay);
+
+        var subscription = new Subscription
+        {
+            AcademyId = academyId,
+            StudentId = student.Id,
+            PlanId = plan.Id,
+            PaymentMethod = request.PaymentMethod,
+            AmountCents = plan.AmountCents,
+            DiscountCents = request.DiscountCents,
+            DueDay = request.DueDay,
+            FinePercent = plan.FinePercent,
+            InterestPercentMonth = plan.InterestPercentMonth,
+            Status = SubscriptionStatus.Active
+        };
+
+        var initialInvoice = new Invoice
+        {
+            AcademyId = academyId,
+            SubscriptionId = subscription.Id,
+            StudentId = student.Id,
+            AmountCents = netAmountCents,
+            DueDate = firstDueDate,
+            Status = InvoiceStatus.Pending
+        };
+
+        if (request.PaymentMethod is PaymentMethodPreference.BoletoBolix or PaymentMethodPreference.Pix)
+        {
+            var chargeResult = await paymentGateway.CreateChargeAsync(
+                new GatewayChargeRequest(
+                    AcademyId: academyId,
+                    StudentId: student.Id,
+                    InvoiceId: initialInvoice.Id,
+                    CustomerName: student.FullName,
+                    CustomerCpf: student.Cpf,
+                    CustomerEmail: student.Email,
+                    AmountCents: netAmountCents,
+                    DueDate: firstDueDate,
+                    PaymentMethod: request.PaymentMethod,
+                    FinePercent: plan.FinePercent,
+                    InterestPercentMonth: plan.InterestPercentMonth),
+                ct);
+
+            initialInvoice.ExternalChargeId = chargeResult.ExternalChargeId;
+            initialInvoice.BoletoUrl = chargeResult.BoletoUrl;
+            initialInvoice.BoletoBarcode = chargeResult.BoletoBarcode;
+            initialInvoice.PixCopyPaste = chargeResult.PixCopyPaste;
+        }
+        else if (request.PaymentMethod == PaymentMethodPreference.CreditCardRecurring)
+        {
+            var subResult = await paymentGateway.CreateRecurringCardSubscriptionAsync(
+                new GatewaySubscriptionRequest(
+                    AcademyId: academyId,
+                    StudentId: student.Id,
+                    SubscriptionId: subscription.Id,
+                    CustomerName: student.FullName,
+                    CustomerCpf: student.Cpf,
+                    CustomerEmail: student.Email,
+                    AmountCents: netAmountCents,
+                    DueDay: request.DueDay,
+                    CreditCardToken: request.CreditCardToken),
+                ct);
+
+            subscription.ExternalSubscriptionId = subResult.ExternalSubscriptionId;
+            initialInvoice.ExternalChargeId = subResult.InitialExternalChargeId;
+        }
+
+        subscriptionRepository.Add(subscription);
+        invoiceRepository.Add(initialInvoice);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        var dto = ToDto(subscription, initialInvoice);
+        return ServiceResult<SubscriptionDto>.Created(dto, $"/api/subscriptions/{subscription.Id}");
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<SubscriptionDto>>> ListAsync(
+        Guid? studentId,
+        CancellationToken ct = default)
+    {
+        if (tenantContext.AcademyId is null)
+        {
+            return ServiceResult<IReadOnlyList<SubscriptionDto>>.Forbidden();
+        }
+
+        var subscriptions = await subscriptionRepository.ListWithDetailsNoTrackingAsync(studentId, ct);
+        var result = subscriptions
+            .Select(s =>
+            {
+                var latestInvoice = s.Invoices
+                    .OrderByDescending(i => i.CreatedAtUtc)
+                    .FirstOrDefault();
+                return ToDto(s, latestInvoice);
+            })
+            .ToList();
+
+        return ServiceResult<IReadOnlyList<SubscriptionDto>>.Ok(result);
+    }
+
+    private static DateOnly ComputeDefaultFirstDueDate(int dueDay)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (dueDay >= today.Day)
+        {
+            return new DateOnly(today.Year, today.Month, dueDay);
+        }
+
+        var nextMonth = today.AddMonths(1);
+        return new DateOnly(nextMonth.Year, nextMonth.Month, dueDay);
+    }
+
+    internal static SubscriptionDto ToDto(Subscription subscription, Invoice? initialInvoice = null) =>
+        new(
+            subscription.Id,
+            subscription.StudentId,
+            subscription.PlanId,
+            subscription.PaymentMethod,
+            subscription.ExternalSubscriptionId,
+            subscription.AmountCents,
+            subscription.DiscountCents,
+            Math.Max(0, subscription.AmountCents - subscription.DiscountCents),
+            subscription.DueDay,
+            subscription.FinePercent,
+            subscription.InterestPercentMonth,
+            subscription.Status.ToString(),
+            subscription.CreatedAtUtc,
+            initialInvoice is null ? null : InvoiceService.ToDto(initialInvoice));
+}

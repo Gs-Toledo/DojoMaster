@@ -51,6 +51,9 @@ public sealed class StudentService(
     IAcademyRepository academyRepository,
     ITeacherRepository teacherRepository,
     IStudentRepository studentRepository,
+    ISubscriptionRepository subscriptionRepository,
+    IInvoiceRepository invoiceRepository,
+    IPaymentGateway paymentGateway,
     IUnitOfWork unitOfWork,
     IFileStorage fileStorage) : IStudentService
 {
@@ -255,6 +258,34 @@ public sealed class StudentService(
         {
             student.InactivatedAtUtc = null;
             student.DataRetentionUntilUtc = null;
+        }
+
+        if (parsedStatus is StudentStatus.Paused or StudentStatus.Inactive)
+        {
+            var activeSubscriptions = await subscriptionRepository.ListActiveByStudentIdAsync(student.Id, ct);
+            foreach (var subscription in activeSubscriptions)
+            {
+                if (!string.IsNullOrWhiteSpace(subscription.ExternalSubscriptionId))
+                {
+                    await paymentGateway.CancelSubscriptionAsync(subscription.ExternalSubscriptionId, ct);
+                }
+
+                subscription.Status = parsedStatus == StudentStatus.Paused
+                    ? SubscriptionStatus.Paused
+                    : SubscriptionStatus.Canceled;
+            }
+
+            var pendingInvoices = await invoiceRepository.ListPendingByStudentIdAsync(student.Id, ct);
+            foreach (var invoice in pendingInvoices)
+            {
+                if (!string.IsNullOrWhiteSpace(invoice.ExternalChargeId))
+                {
+                    await paymentGateway.CancelChargeAsync(invoice.ExternalChargeId, ct);
+                }
+
+                invoice.Status = InvoiceStatus.Canceled;
+                invoice.CanceledReason = "Matrícula trancada/inativa";
+            }
         }
 
         await unitOfWork.SaveChangesAsync(ct);

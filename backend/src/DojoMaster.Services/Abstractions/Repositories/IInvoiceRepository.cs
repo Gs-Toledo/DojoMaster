@@ -1,0 +1,17 @@
+using DojoMaster.Domain.Entities;
+using DojoMaster.Domain.Enums;
+
+namespace DojoMaster.Services.Abstractions.Repositories;
+
+public interface IInvoiceRepository
+{
+    Task<List<Invoice>> ListFilteredNoTrackingAsync(
+        Guid? studentId,
+        InvoiceStatus? status,
+        CancellationToken ct = default);
+
+    Task<Invoice?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<List<Invoice>> ListPendingByStudentIdAsync(Guid studentId, CancellationToken ct = default);
+    Task<Invoice?> GetByExternalChargeIdIgnoreFiltersAsync(string externalChargeId, CancellationToken ct = default);
+    void Add(Invoice invoice);
+}
