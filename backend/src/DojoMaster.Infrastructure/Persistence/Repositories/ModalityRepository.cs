@@ -9,10 +9,25 @@ public sealed class ModalityRepository(AppDbContext db) : IModalityRepository
     public Task<bool> AnyAsync(CancellationToken ct = default) =>
         db.Modalities.AnyAsync(ct);
 
+    public Task<bool> AnyByAcademyIgnoreFiltersAsync(Guid academyId, CancellationToken ct = default) =>
+        db.Modalities
+            .IgnoreQueryFilters()
+            .AnyAsync(m => m.AcademyId == academyId, ct);
+
     public Task<List<Modality>> ListActiveOrderedNoTrackingAsync(CancellationToken ct = default) =>
         db.Modalities
             .AsNoTracking()
             .Where(m => m.IsActive)
+            .OrderBy(m => m.Name)
+            .ToListAsync(ct);
+
+    public Task<List<Modality>> ListActiveByAcademyOrderedIgnoreFiltersNoTrackingAsync(
+        Guid academyId,
+        CancellationToken ct = default) =>
+        db.Modalities
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(m => m.AcademyId == academyId && m.IsActive)
             .OrderBy(m => m.Name)
             .ToListAsync(ct);
 

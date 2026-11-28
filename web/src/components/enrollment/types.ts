@@ -71,6 +71,7 @@ export interface EnrollmentFormData {
   email: string;
   phone: string;
   password: string;
+  selectedModalityIds: string[];
   selectedModalities: string[];
   hasOtherModality: boolean;
   otherModalityName: string;
@@ -102,6 +103,7 @@ export function createInitialEnrollmentFormData(): EnrollmentFormData {
     email: '',
     phone: '',
     password: '',
+    selectedModalityIds: [],
     selectedModalities: [],
     hasOtherModality: false,
     otherModalityName: '',
@@ -237,7 +239,7 @@ export function buildEnrollStudentPayload(data: EnrollmentFormData): EnrollStude
     enrollmentDate: null,
     planType: data.planType,
     paymentMethod: data.paymentMethod,
-    modalityIds: null,
+    modalityIds: data.selectedModalityIds.length > 0 ? data.selectedModalityIds : null,
     otherModalityName: combinedModalities.length > 0 ? combinedModalities.join(', ') : null,
     teacherIds: null,
     guardian: guardianPayload,

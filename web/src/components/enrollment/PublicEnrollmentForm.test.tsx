@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '@/lib/api/client';
-import type { AcademyBrandingDto, StudentDetailDto } from '@/lib/api/types';
+import type { AcademyBrandingDto, ModalityDto, StudentDetailDto } from '@/lib/api/types';
 import { I18nProvider } from '@/lib/i18n';
 import { TenantThemeProvider } from '@/lib/theme/TenantThemeProvider';
 import { PublicEnrollmentForm } from './PublicEnrollmentForm';
@@ -20,6 +20,12 @@ const MOCK_BRANDING: AcademyBrandingDto = {
   secondaryColor: '#1E293B',
 };
 
+const MOCK_MODALITIES: ModalityDto[] = [
+  { id: 'mod-jj-1', name: 'Jiu-Jitsu', isActive: true },
+  { id: 'mod-mt-2', name: 'Muay Thai', isActive: true },
+  { id: 'mod-boxe-3', name: 'Boxe', isActive: true },
+];
+
 const SAMPLE_SIGNATURE_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
@@ -35,7 +41,12 @@ function renderEnrollmentForm(slug = 'ct-michael-queixo') {
 
 describe('PublicEnrollmentForm', () => {
   beforeEach(() => {
-    vi.spyOn(apiClient, 'get').mockResolvedValue(MOCK_BRANDING);
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path: string) => {
+      if (path.endsWith('/modalities')) {
+        return MOCK_MODALITIES;
+      }
+      return MOCK_BRANDING;
+    });
 
     // Mock 2D canvas context & PNG export in jsdom
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
@@ -183,6 +194,7 @@ describe('PublicEnrollmentForm', () => {
       target: { value: 'RJ' },
     });
     fireEvent.click(screen.getByLabelText('Jiu-Jitsu'));
+    fireEvent.click(screen.getByLabelText('Muay Thai'));
 
     // Advance Step 1 -> Step 2
     fireEvent.click(screen.getByRole('button', { name: 'Avançar' }));
@@ -230,7 +242,8 @@ describe('PublicEnrollmentForm', () => {
       email: 'marina@example.com',
       planType: 'Mensal',
       paymentMethod: 'Pix',
-      otherModalityName: 'Jiu-Jitsu',
+      modalityIds: ['mod-jj-1', 'mod-mt-2'],
+      otherModalityName: null,
       legacyPaperSigned: false,
       waiverAccepted: true,
       lgpdConsentAccepted: true,

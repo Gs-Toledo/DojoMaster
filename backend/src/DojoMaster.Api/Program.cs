@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using DojoMaster.Api.Security;
 using DojoMaster.Infrastructure;
 using DojoMaster.Services;
@@ -12,6 +13,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
     .AddControllers()
+    .AddJsonOptions(opts =>
+    {
+        opts.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    })
     .ConfigureApiBehaviorOptions(options =>
     {
         options.SuppressModelStateInvalidFilter = true;

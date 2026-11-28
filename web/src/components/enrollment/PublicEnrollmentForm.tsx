@@ -16,7 +16,7 @@ import StepLabel from '@mui/material/StepLabel';
 import Stepper from '@mui/material/Stepper';
 import Typography from '@mui/material/Typography';
 import { ApiClientError, apiClient } from '@/lib/api/client';
-import type { AcademyBrandingDto, StudentDetailDto } from '@/lib/api/types';
+import type { AcademyBrandingDto, ModalityDto, StudentDetailDto } from '@/lib/api/types';
 import { useI18n } from '@/lib/i18n';
 import { useTenantTheme } from '@/lib/theme/TenantThemeProvider';
 import { EnrollmentSuccess } from './EnrollmentSuccess';
@@ -40,6 +40,7 @@ export function PublicEnrollmentForm({ slug }: PublicEnrollmentFormProps) {
   const { branding, setBranding } = useTenantTheme();
 
   const [academy, setAcademy] = useState<AcademyBrandingDto | null>(null);
+  const [modalities, setModalities] = useState<ModalityDto[]>([]);
   const [loadingAcademy, setLoadingAcademy] = useState(true);
   const [academyError, setAcademyError] = useState<string | null>(null);
 
@@ -57,15 +58,29 @@ export function PublicEnrollmentForm({ slug }: PublicEnrollmentFormProps) {
       setLoadingAcademy(true);
       setAcademyError(null);
       try {
-        const dto = await apiClient.get<AcademyBrandingDto>(
-          `/api/public/academies/${encodeURIComponent(normalizedSlug)}/branding`,
-          { authenticated: false }
-        );
+        const encodedSlug = encodeURIComponent(normalizedSlug);
+        const [dto, publicModalities] = await Promise.all([
+          apiClient.get<AcademyBrandingDto>(
+            `/api/public/academies/${encodedSlug}/branding`,
+            { authenticated: false }
+          ),
+          apiClient
+            .get<ModalityDto[]>(
+              `/api/public/academies/${encodedSlug}/modalities`,
+              { authenticated: false }
+            )
+            .catch(() => [] as ModalityDto[]),
+        ]);
         if (!active) {
           return;
         }
         setAcademy(dto);
         setBranding(dto);
+        setModalities(
+          Array.isArray(publicModalities)
+            ? publicModalities.filter((modality) => modality.isActive)
+            : []
+        );
       } catch (error) {
         if (!active) {
           return;
@@ -322,7 +337,11 @@ export function PublicEnrollmentForm({ slug }: PublicEnrollmentFormProps) {
                 )}
 
                 {activeStep === 0 && (
-                  <PersonalInfoStep data={formData} onChange={setFormData} />
+                  <PersonalInfoStep
+                    data={formData}
+                    modalities={modalities}
+                    onChange={setFormData}
+                  />
                 )}
                 {activeStep === 1 && (
                   <GuardianStep data={formData} onChange={setFormData} />

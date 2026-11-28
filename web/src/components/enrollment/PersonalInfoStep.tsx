@@ -16,6 +16,7 @@ import Select from '@mui/material/Select';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import type { ModalityDto } from '@/lib/api/types';
 import { useI18n } from '@/lib/i18n';
 import {
   type EnrollmentFormData,
@@ -27,12 +28,24 @@ import {
 
 export interface PersonalInfoStepProps {
   data: EnrollmentFormData;
+  modalities?: ModalityDto[];
   onChange: (updater: (prev: EnrollmentFormData) => EnrollmentFormData) => void;
 }
 
-export function PersonalInfoStep({ data, onChange }: PersonalInfoStepProps) {
+export function PersonalInfoStep({ data, modalities = [], onChange }: PersonalInfoStepProps) {
   const { t } = useI18n();
   const isMinor = isMinorFromBirthDate(data.birthDate);
+  const hasRealModalities = modalities.length > 0;
+
+  const toggleModalityId = (modalityId: string) => {
+    onChange((prev) => {
+      const exists = prev.selectedModalityIds.includes(modalityId);
+      const selectedModalityIds = exists
+        ? prev.selectedModalityIds.filter((id) => id !== modalityId)
+        : [...prev.selectedModalityIds, modalityId];
+      return { ...prev, selectedModalityIds };
+    });
+  };
 
   const toggleModality = (modality: string) => {
     onChange((prev) => {
@@ -240,19 +253,33 @@ export function PersonalInfoStep({ data, onChange }: PersonalInfoStepProps) {
 
         <FormGroup>
           <Grid container spacing={0.5}>
-            {OFFICIAL_MODALITIES.map((modality) => (
-              <Grid key={modality} size={{ xs: 6, sm: 4, md: 3 }}>
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={data.selectedModalities.includes(modality)}
-                      onChange={() => toggleModality(modality)}
+            {hasRealModalities
+              ? modalities.map((modality) => (
+                  <Grid key={modality.id} size={{ xs: 6, sm: 4, md: 3 }}>
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          checked={data.selectedModalityIds.includes(modality.id)}
+                          onChange={() => toggleModalityId(modality.id)}
+                        />
+                      }
+                      label={modality.name}
                     />
-                  }
-                  label={modality}
-                />
-              </Grid>
-            ))}
+                  </Grid>
+                ))
+              : OFFICIAL_MODALITIES.map((modality) => (
+                  <Grid key={modality} size={{ xs: 6, sm: 4, md: 3 }}>
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          checked={data.selectedModalities.includes(modality)}
+                          onChange={() => toggleModality(modality)}
+                        />
+                      }
+                      label={modality}
+                    />
+                  </Grid>
+                ))}
             <Grid size={{ xs: 6, sm: 4, md: 3 }}>
               <FormControlLabel
                 control={
