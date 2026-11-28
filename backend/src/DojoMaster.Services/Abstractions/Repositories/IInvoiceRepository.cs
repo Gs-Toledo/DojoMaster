@@ -11,8 +11,10 @@ public interface IInvoiceRepository
         CancellationToken ct = default);
 
     Task<Invoice?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<Invoice?> GetByIdWithStudentAndGuardianAsync(Guid id, CancellationToken ct = default);
     Task<List<Invoice>> ListPendingByStudentIdAsync(Guid studentId, CancellationToken ct = default);
     Task<List<Invoice>> ListByStudentIdsNoTrackingAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct = default);
+    Task<List<Invoice>> ListOpenEligibleForNotificationIgnoreFiltersAsync(Guid academyId, DateOnly targetDueDate, CancellationToken ct = default);
     Task<Invoice?> GetByExternalChargeIdIgnoreFiltersAsync(string externalChargeId, CancellationToken ct = default);
     void Add(Invoice invoice);
 }

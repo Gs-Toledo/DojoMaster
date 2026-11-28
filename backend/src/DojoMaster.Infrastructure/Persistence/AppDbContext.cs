@@ -27,6 +27,8 @@ public sealed class AppDbContext(
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
+    public DbSet<BillingNotificationRule> BillingNotificationRules => Set<BillingNotificationRule>();
+    public DbSet<NotificationLog> NotificationLogs => Set<NotificationLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -523,6 +525,70 @@ public sealed class AppDbContext(
 
             entity.HasIndex(w => new { w.Provider, w.ExternalEventId })
                 .IsUnique();
+        });
+
+        modelBuilder.Entity<BillingNotificationRule>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+
+            entity.HasOne(r => r.Academy)
+                .WithMany()
+                .HasForeignKey(r => r.AcademyId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(r => r.TriggerType)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(r => r.TemplateName)
+                .IsRequired()
+                .HasMaxLength(120);
+
+            entity.Property(r => r.IsActive)
+                .HasDefaultValue(true);
+
+            entity.HasIndex(r => new { r.AcademyId, r.TriggerType })
+                .IsUnique();
+
+            entity.HasQueryFilter(r => CurrentAcademyId == null || r.AcademyId == CurrentAcademyId);
+        });
+
+        modelBuilder.Entity<NotificationLog>(entity =>
+        {
+            entity.HasKey(n => n.Id);
+
+            entity.HasOne(n => n.Academy)
+                .WithMany()
+                .HasForeignKey(n => n.AcademyId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(n => n.Invoice)
+                .WithMany()
+                .HasForeignKey(n => n.InvoiceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(n => n.RecipientPhone)
+                .IsRequired()
+                .HasMaxLength(32);
+
+            entity.Property(n => n.TriggerType)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(n => n.ExternalMessageId)
+                .HasMaxLength(150);
+
+            entity.Property(n => n.Status)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(n => n.ErrorMessage)
+                .HasMaxLength(500);
+
+            entity.HasIndex(n => new { n.InvoiceId, n.TriggerType });
+            entity.HasIndex(n => n.ExternalMessageId);
+
+            entity.HasQueryFilter(n => CurrentAcademyId == null || n.AcademyId == CurrentAcademyId);
         });
     }
 }

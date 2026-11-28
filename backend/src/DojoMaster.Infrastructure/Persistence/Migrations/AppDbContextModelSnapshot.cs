@@ -88,6 +88,44 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                     b.ToTable("Academies");
                 });
 
+            modelBuilder.Entity("DojoMaster.Domain.Entities.BillingNotificationRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AcademyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DaysOffset")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("TemplateName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("TriggerType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcademyId", "TriggerType")
+                        .IsUnique();
+
+                    b.ToTable("BillingNotificationRules");
+                });
+
             modelBuilder.Entity("DojoMaster.Domain.Entities.ComorbidityFlag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -261,6 +299,58 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Modalities");
+                });
+
+            modelBuilder.Entity("DojoMaster.Domain.Entities.NotificationLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AcademyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ExternalMessageId")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RecipientPhone")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("TriggerType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcademyId");
+
+                    b.HasIndex("ExternalMessageId");
+
+                    b.HasIndex("InvoiceId", "TriggerType");
+
+                    b.ToTable("NotificationLogs");
                 });
 
             modelBuilder.Entity("DojoMaster.Domain.Entities.ParqForm", b =>
@@ -766,6 +856,17 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                     b.ToTable("WebhookEvents");
                 });
 
+            modelBuilder.Entity("DojoMaster.Domain.Entities.BillingNotificationRule", b =>
+                {
+                    b.HasOne("DojoMaster.Domain.Entities.Academy", "Academy")
+                        .WithMany()
+                        .HasForeignKey("AcademyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Academy");
+                });
+
             modelBuilder.Entity("DojoMaster.Domain.Entities.ComorbidityFlag", b =>
                 {
                     b.HasOne("DojoMaster.Domain.Entities.Academy", "Academy")
@@ -839,6 +940,25 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Academy");
+                });
+
+            modelBuilder.Entity("DojoMaster.Domain.Entities.NotificationLog", b =>
+                {
+                    b.HasOne("DojoMaster.Domain.Entities.Academy", "Academy")
+                        .WithMany()
+                        .HasForeignKey("AcademyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DojoMaster.Domain.Entities.Invoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Academy");
+
+                    b.Navigation("Invoice");
                 });
 
             modelBuilder.Entity("DojoMaster.Domain.Entities.ParqForm", b =>

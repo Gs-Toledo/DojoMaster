@@ -40,6 +40,8 @@ public static class DependencyInjection
         services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
+        services.AddScoped<INotificationRuleRepository, NotificationRuleRepository>();
+        services.AddScoped<INotificationLogRepository, NotificationLogRepository>();
 
         services.Configure<AsaasOptions>(configuration.GetSection(AsaasOptions.SectionName));
         services.AddHttpClient<AsaasPaymentGateway>();
@@ -54,9 +56,25 @@ public static class DependencyInjection
         {
             services.AddSingleton<IPaymentGateway>(sp => sp.GetRequiredService<FakePaymentGateway>());
         }
+
+        services.Configure<WhatsAppOptions>(configuration.GetSection(WhatsAppOptions.SectionName));
+        services.AddHttpClient<MetaWhatsAppClient>();
+        services.AddSingleton<FakeWhatsAppClient>();
+
+        var whatsAppToken = configuration["WhatsApp:AccessToken"];
+        if (!string.IsNullOrWhiteSpace(whatsAppToken))
+        {
+            services.AddScoped<IWhatsAppClient>(sp => sp.GetRequiredService<MetaWhatsAppClient>());
+        }
+        else
+        {
+            services.AddSingleton<IWhatsAppClient>(sp => sp.GetRequiredService<FakeWhatsAppClient>());
+        }
+
         services.AddSingleton<IFileStorage, LocalFileStorage>();
         services.AddSingleton<IEnrollmentPdfGenerator, QuestPdfEnrollmentPdfGenerator>();
         services.AddHostedService<RetentionPurgeWorker>();
+        services.AddHostedService<BillingNotificationWorker>();
 
         return services;
     }

@@ -35,6 +35,33 @@ public sealed class InvoiceRepository(AppDbContext db) : IInvoiceRepository
     public Task<Invoice?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         db.Invoices.FirstOrDefaultAsync(i => i.Id == id, ct);
 
+    public Task<Invoice?> GetByIdWithStudentAndGuardianAsync(Guid id, CancellationToken ct = default) =>
+        db.Invoices
+            .Include(i => i.Student)
+                .ThenInclude(s => s!.GuardianUser)
+            .Include(i => i.Student)
+                .ThenInclude(s => s!.User)
+            .FirstOrDefaultAsync(i => i.Id == id, ct);
+
+    public Task<List<Invoice>> ListOpenEligibleForNotificationIgnoreFiltersAsync(
+        Guid academyId,
+        DateOnly targetDueDate,
+        CancellationToken ct = default) =>
+        db.Invoices
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Include(i => i.Student)
+                .ThenInclude(s => s!.GuardianUser)
+            .Include(i => i.Student)
+                .ThenInclude(s => s!.User)
+            .Where(i =>
+                i.AcademyId == academyId
+                && i.DueDate == targetDueDate
+                && (i.Status == InvoiceStatus.Pending || i.Status == InvoiceStatus.Overdue)
+                && i.Student != null
+                && i.Student.Status != StudentStatus.Anonymized)
+            .ToListAsync(ct);
+
     public Task<List<Invoice>> ListPendingByStudentIdAsync(
         Guid studentId,
         CancellationToken ct = default) =>

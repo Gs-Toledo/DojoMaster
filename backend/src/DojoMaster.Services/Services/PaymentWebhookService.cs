@@ -73,9 +73,14 @@ public sealed class PaymentWebhookService(
                 invoice.PaidAmountCents = (int)Math.Round(
                     payload.Payment.Value * 100m,
                     MidpointRounding.AwayFromZero);
-                invoice.PaidAtUtc = payload.Payment.ConfirmedDate
-                    ?? payload.Payment.PaymentDate
-                    ?? DateTime.UtcNow;
+                var paidAt = payload.Payment.ConfirmedDate ?? payload.Payment.PaymentDate;
+                invoice.PaidAtUtc = paidAt switch
+                {
+                    null => DateTime.UtcNow,
+                    { Kind: DateTimeKind.Utc } dt => dt,
+                    { Kind: DateTimeKind.Local } dt => dt.ToUniversalTime(),
+                    DateTime dt => DateTime.SpecifyKind(dt, DateTimeKind.Utc)
+                };
                 break;
 
             case "PAYMENT_OVERDUE":
