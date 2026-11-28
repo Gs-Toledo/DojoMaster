@@ -12,6 +12,10 @@ public interface IModalityService
     Task<ServiceResult<IReadOnlyList<ModalityDto>>> ListModalitiesAsync(
         CancellationToken ct = default);
 
+    Task<ServiceResult<IReadOnlyList<ModalityDto>>> ListPublicModalitiesBySlugAsync(
+        string slug,
+        CancellationToken ct = default);
+
     Task<ServiceResult<ModalityDto>> CreateModalityAsync(
         CreateModalityRequest request,
         CancellationToken ct = default);
@@ -19,6 +23,7 @@ public interface IModalityService
 
 public sealed class ModalityService(
     ITenantContext tenantContext,
+    IAcademyRepository academyRepository,
     IModalityRepository modalityRepository,
     IUnitOfWork unitOfWork) : IModalityService
 {
@@ -45,6 +50,41 @@ public sealed class ModalityService(
         }
 
         var modalities = await modalityRepository.ListActiveOrderedNoTrackingAsync(ct);
+        var result = modalities
+            .Select(m => new ModalityDto(m.Id, m.Name, m.IsActive))
+            .ToList();
+
+        return ServiceResult<IReadOnlyList<ModalityDto>>.Ok(result);
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<ModalityDto>>> ListPublicModalitiesBySlugAsync(
+        string slug,
+        CancellationToken ct = default)
+    {
+        var normalizedSlug = slug.Trim().ToLowerInvariant();
+        var academy = await academyRepository.GetBySlugIgnoreFiltersNoTrackingAsync(normalizedSlug, ct);
+        if (academy is null)
+        {
+            return ServiceResult<IReadOnlyList<ModalityDto>>.NotFound(
+                "ACADEMY_NOT_FOUND",
+                "Academia não encontrada.");
+        }
+
+        var hasAny = await modalityRepository.AnyByAcademyIgnoreFiltersAsync(academy.Id, ct);
+        if (!hasAny)
+        {
+            var seeded = ModalityCatalog.Defaults.Select(name => new Modality
+            {
+                AcademyId = academy.Id,
+                Name = name,
+                IsActive = true
+            });
+
+            modalityRepository.AddRange(seeded);
+            await unitOfWork.SaveChangesAsync(ct);
+        }
+
+        var modalities = await modalityRepository.ListActiveByAcademyOrderedIgnoreFiltersNoTrackingAsync(academy.Id, ct);
         var result = modalities
             .Select(m => new ModalityDto(m.Id, m.Name, m.IsActive))
             .ToList();

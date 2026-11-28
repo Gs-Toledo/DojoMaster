@@ -499,4 +499,31 @@ public sealed class TeacherAssignmentTests : IClassFixture<ApiTestFactory>
         Assert.Contains(persisted.Modalities, m => m.Id == jiuJitsu.Id);
         Assert.Contains(persisted.Modalities, m => m.Id == muayThai.Id);
     }
+
+    [Fact]
+    public async Task GetPublicModalities_SeedsOfficialElevenModalities_AndReturns404ForUnknownSlug()
+    {
+        await SeedAcademyWithAdminAsync(
+            slug: "dojo-public-modalities",
+            adminEmail: "admin@publicmod.test",
+            password: "AdminPassword!123");
+
+        using var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/api/public/academies/DOJO-PUBLIC-MODALITIES/modalities");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var modalities = await response.Content.ReadFromJsonAsync<List<ModalityDto>>();
+        Assert.NotNull(modalities);
+        Assert.Equal(11, modalities.Count);
+        Assert.Contains(modalities, m => m.Name == "Jiu-Jitsu" && m.IsActive && m.Id != Guid.Empty);
+        Assert.Contains(modalities, m => m.Name == "Muay Thai" && m.IsActive && m.Id != Guid.Empty);
+
+        var notFoundResponse = await client.GetAsync("/api/public/academies/slug-inexistente/modalities");
+        Assert.Equal(HttpStatusCode.NotFound, notFoundResponse.StatusCode);
+
+        var error = await notFoundResponse.Content.ReadFromJsonAsync<ApiError>();
+        Assert.NotNull(error);
+        Assert.Equal("ACADEMY_NOT_FOUND", error.ErrorCode);
+    }
 }

@@ -8,6 +8,14 @@ namespace DojoMaster.Api.Controllers;
 [Route("api/modalities")]
 public sealed class ModalitiesController(IModalityService modalityService) : ApiControllerBase
 {
+    [HttpGet("/api/public/academies/{slug}/modalities")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ListPublic(string slug, CancellationToken cancellationToken)
+    {
+        var result = await modalityService.ListPublicModalitiesBySlugAsync(slug, cancellationToken);
+        return FromResult(result);
+    }
+
     [HttpGet]
     [Authorize(Policy = "Authenticated")]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
