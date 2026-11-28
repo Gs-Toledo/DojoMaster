@@ -62,6 +62,13 @@ public sealed class SubscriptionService(
             return ServiceResult<SubscriptionDto>.NotFound("PLAN_NOT_FOUND", "Plano não encontrado.");
         }
 
+        if (!plan.IsActive)
+        {
+            return ServiceResult<SubscriptionDto>.BadRequest(
+                "INVALID_REQUEST",
+                "O plano selecionado está inativo.");
+        }
+
         var netAmountCents = Math.Max(0, plan.AmountCents - request.DiscountCents);
         var firstDueDate = request.FirstDueDate ?? ComputeDefaultFirstDueDate(request.DueDay);
 
@@ -123,7 +130,8 @@ public sealed class SubscriptionService(
                     CustomerEmail: student.Email,
                     AmountCents: netAmountCents,
                     DueDay: request.DueDay,
-                    CreditCardToken: request.CreditCardToken),
+                    CreditCardToken: request.CreditCardToken,
+                    PlanType: plan.PlanType),
                 ct);
 
             subscription.ExternalSubscriptionId = subResult.ExternalSubscriptionId;

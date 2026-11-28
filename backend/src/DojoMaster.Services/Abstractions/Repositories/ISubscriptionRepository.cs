@@ -7,5 +7,6 @@ public interface ISubscriptionRepository
     Task<List<Subscription>> ListWithDetailsNoTrackingAsync(Guid? studentId, CancellationToken ct = default);
     Task<Subscription?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<List<Subscription>> ListActiveByStudentIdAsync(Guid studentId, CancellationToken ct = default);
+    Task<List<Subscription>> ListActiveOrPausedByStudentIdAsync(Guid studentId, CancellationToken ct = default);
     void Add(Subscription subscription);
 }

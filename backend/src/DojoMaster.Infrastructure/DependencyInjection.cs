@@ -41,8 +41,19 @@ public static class DependencyInjection
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
 
+        services.Configure<AsaasOptions>(configuration.GetSection(AsaasOptions.SectionName));
+        services.AddHttpClient<AsaasPaymentGateway>();
         services.AddSingleton<FakePaymentGateway>();
-        services.AddSingleton<IPaymentGateway>(sp => sp.GetRequiredService<FakePaymentGateway>());
+
+        var asaasApiKey = configuration["Asaas:ApiKey"];
+        if (!string.IsNullOrWhiteSpace(asaasApiKey))
+        {
+            services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<AsaasPaymentGateway>());
+        }
+        else
+        {
+            services.AddSingleton<IPaymentGateway>(sp => sp.GetRequiredService<FakePaymentGateway>());
+        }
         services.AddSingleton<IFileStorage, LocalFileStorage>();
         services.AddSingleton<IEnrollmentPdfGenerator, QuestPdfEnrollmentPdfGenerator>();
         services.AddHostedService<RetentionPurgeWorker>();

@@ -74,3 +74,9 @@ public sealed record ManualPayInvoiceRequest(
 
 public sealed record WaiveInvoiceRequest(
     string Reason);
+
+public sealed record StudentFinancialSummaryDto(
+    bool IsUpToDate,
+    int OpenInvoicesCount,
+    int OverdueInvoicesCount,
+    IReadOnlyList<InvoiceDto> OpenInvoices);

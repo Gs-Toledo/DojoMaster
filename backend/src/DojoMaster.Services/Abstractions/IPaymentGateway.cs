@@ -30,7 +30,8 @@ public sealed record GatewaySubscriptionRequest(
     string? CustomerEmail,
     int AmountCents,
     int DueDay,
-    string? CreditCardToken);
+    string? CreditCardToken,
+    PlanType PlanType = PlanType.Mensal);
 
 public sealed record GatewaySubscriptionResult(
     string ExternalSubscriptionId,

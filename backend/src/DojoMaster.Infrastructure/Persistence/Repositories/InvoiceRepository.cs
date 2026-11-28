@@ -42,6 +42,23 @@ public sealed class InvoiceRepository(AppDbContext db) : IInvoiceRepository
             .Where(i => i.StudentId == studentId && i.Status == InvoiceStatus.Pending)
             .ToListAsync(ct);
 
+    public Task<List<Invoice>> ListByStudentIdsNoTrackingAsync(
+        IReadOnlyCollection<Guid> studentIds,
+        CancellationToken ct = default)
+    {
+        if (studentIds.Count == 0)
+        {
+            return Task.FromResult(new List<Invoice>());
+        }
+
+        return db.Invoices
+            .AsNoTracking()
+            .Where(i => studentIds.Contains(i.StudentId))
+            .OrderByDescending(i => i.DueDate)
+            .ThenByDescending(i => i.CreatedAtUtc)
+            .ToListAsync(ct);
+    }
+
     public Task<Invoice?> GetByExternalChargeIdIgnoreFiltersAsync(
         string externalChargeId,
         CancellationToken ct = default) =>

@@ -84,15 +84,13 @@ public sealed class PlanService(
         }
 
         var trimmedName = request.Name?.Trim();
-        var finePercent = request.FinePercent ?? 2.0m;
-        var interestPercentMonth = request.InterestPercentMonth ?? 1.0m;
 
         if (string.IsNullOrWhiteSpace(trimmedName)
             || trimmedName.Length > 150
             || !Enum.IsDefined(request.PlanType)
             || request.AmountCents < 0
-            || finePercent < 0
-            || interestPercentMonth < 0)
+            || request.FinePercent < 0
+            || request.InterestPercentMonth < 0)
         {
             return ServiceResult<PlanDto>.BadRequest(
                 "INVALID_REQUEST",
@@ -108,8 +106,16 @@ public sealed class PlanService(
         plan.Name = trimmedName;
         plan.PlanType = request.PlanType;
         plan.AmountCents = request.AmountCents;
-        plan.FinePercent = finePercent;
-        plan.InterestPercentMonth = interestPercentMonth;
+        if (request.FinePercent.HasValue)
+        {
+            plan.FinePercent = request.FinePercent.Value;
+        }
+
+        if (request.InterestPercentMonth.HasValue)
+        {
+            plan.InterestPercentMonth = request.InterestPercentMonth.Value;
+        }
+
         if (request.IsActive.HasValue)
         {
             plan.IsActive = request.IsActive.Value;
