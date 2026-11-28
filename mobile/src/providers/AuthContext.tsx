@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { ApiClient, TokenStorage } from '@dojomaster/shared/client';
 import type { AuthTokenResponse, CurrentUserDto } from '@dojomaster/shared/types';
 import { apiClient as defaultApiClient } from '@/adapters/apiClient';
@@ -58,11 +59,13 @@ export function AuthProvider({
   const [isLoading, setIsLoading] = useState(true);
   const [academySlug, setAcademySlugState] = useState<string | null>(null);
   const { loadBrandingBySlug } = useTenantTheme();
+  const queryClient = useQueryClient();
 
   const logout = useCallback(async () => {
     await client.getTokenStorage().clearTokens();
+    queryClient.clear();
     setUser(null);
-  }, [client]);
+  }, [client, queryClient]);
 
   const refreshCurrentUser = useCallback(async (): Promise<CurrentUserDto | null> => {
     const tokenStorage = client.getTokenStorage();
@@ -82,13 +85,15 @@ export function AuthProvider({
       return me;
     } catch {
       await tokenStorage.clearTokens();
+      queryClient.clear();
       setUser(null);
       return null;
     }
-  }, [client]);
+  }, [client, queryClient]);
 
   useEffect(() => {
     client.setOnUnauthorized(() => {
+      queryClient.clear();
       setUser(null);
     });
 
@@ -110,7 +115,7 @@ export function AuthProvider({
       cancelled = true;
       client.setOnUnauthorized(undefined);
     };
-  }, [client, loadBrandingBySlug, refreshCurrentUser]);
+  }, [client, loadBrandingBySlug, queryClient, refreshCurrentUser]);
 
   const login = useCallback(
     async (slug: string, identifier: string, password: string): Promise<CurrentUserDto> => {
@@ -125,6 +130,7 @@ export function AuthProvider({
         { authenticated: false }
       );
 
+      queryClient.clear();
       await client.getTokenStorage().setTokens(tokens);
       await persistAcademySlug(normalizedSlug);
       setAcademySlugState(normalizedSlug);
@@ -137,7 +143,7 @@ export function AuthProvider({
       setUser(me);
       return me;
     },
-    [client, loadBrandingBySlug]
+    [client, loadBrandingBySlug, queryClient]
   );
 
   const value = useMemo<AuthContextValue>(

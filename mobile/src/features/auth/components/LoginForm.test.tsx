@@ -4,8 +4,8 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { QueryClient } from '@tanstack/react-query';
 import { ApiClient } from '@dojomaster/shared/client';
 import type { AcademyBrandingDto, CurrentUserDto } from '@dojomaster/shared/types';
-import { createSecureTokenStorage } from '@/adapters/secureTokenStorage';
-import { AuthProvider } from '@/providers/AuthContext';
+import { createSecureTokenStorage, setAcademySlug } from '@/adapters/secureTokenStorage';
+import { AuthProvider, useAuth } from '@/providers/AuthContext';
 import { QueryProvider } from '@/providers/QueryProvider';
 import {
   DEFAULT_PRIMARY_COLOR,
@@ -203,5 +203,55 @@ describe('LoginForm', () => {
       expect(getByTestId('theme-primary').props.children).toBe(DEFAULT_PRIMARY_COLOR);
       expect(getByTestId('theme-secondary').props.children).toBe(DEFAULT_SECONDARY_COLOR);
     });
+  });
+
+  it('allows clearing academySlug after savedSlug hydration and clears query cache on logout', async () => {
+    await setAcademySlug('ct-anterior');
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, gcTime: 0 },
+        mutations: { retry: false, gcTime: 0 },
+      },
+    });
+    queryClient.setQueryData(['meProfiles'], [{ id: 'stale-student' }]);
+
+    const fetchMock = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+      async () => createJsonResponse({ errorCode: 'ACADEMY_NOT_FOUND', message: 'Not found' }, 404)
+    );
+
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:5000',
+      tokenStorage: createSecureTokenStorage(),
+      fetchImpl: fetchMock,
+    });
+
+    let logoutFn: (() => Promise<void>) | undefined;
+    function AuthProbe() {
+      const { logout } = useAuth();
+      logoutFn = logout;
+      return null;
+    }
+
+    const { getByTestId } = render(
+      <QueryProvider client={queryClient}>
+        <TenantThemeProvider client={client}>
+          <AuthProvider client={client}>
+            <AuthProbe />
+            <LoginForm />
+          </AuthProvider>
+        </TenantThemeProvider>
+      </QueryProvider>
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('input-academy-slug').props.value).toBe('ct-anterior');
+    });
+
+    fireEvent.changeText(getByTestId('input-academy-slug'), '');
+    expect(getByTestId('input-academy-slug').props.value).toBe('');
+
+    await logoutFn?.();
+    expect(queryClient.getQueryData(['meProfiles'])).toBeUndefined();
   });
 });

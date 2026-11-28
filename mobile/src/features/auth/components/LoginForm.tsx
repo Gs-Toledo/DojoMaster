@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Avatar, Button, Card, HelperText, Text, TextInput, useTheme } from 'react-native-paper';
 import { ApiClientError } from '@dojomaster/shared/client';
@@ -17,6 +17,7 @@ export function LoginForm({ onSuccess }: Readonly<LoginFormProps>) {
   const { branding, loadBrandingBySlug, isLoadingBranding } = useTenantTheme();
 
   const [academySlug, setAcademySlug] = useState(savedSlug ?? '');
+  const hasEditedSlugRef = useRef(false);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -24,10 +25,15 @@ export function LoginForm({ onSuccess }: Readonly<LoginFormProps>) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (savedSlug && !academySlug) {
+    if (savedSlug && !hasEditedSlugRef.current) {
       setAcademySlug(savedSlug);
     }
-  }, [savedSlug, academySlug]);
+  }, [savedSlug]);
+
+  const handleAcademySlugChange = (value: string) => {
+    hasEditedSlugRef.current = true;
+    setAcademySlug(value);
+  };
 
   const handleLoadBranding = async () => {
     const trimmed = academySlug.trim();
@@ -105,7 +111,7 @@ export function LoginForm({ onSuccess }: Readonly<LoginFormProps>) {
             label={translate('auth.academySlugLabel')}
             placeholder={translate('auth.academySlugPlaceholder')}
             value={academySlug}
-            onChangeText={setAcademySlug}
+            onChangeText={handleAcademySlugChange}
             onBlur={handleLoadBranding}
             autoCapitalize="none"
             autoCorrect={false}
