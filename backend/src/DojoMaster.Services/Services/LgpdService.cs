@@ -42,6 +42,10 @@ public sealed class LgpdService(
     IRefreshTokenRepository refreshTokenRepository,
     IComorbidityRepository comorbidityRepository,
     ILgpdAuditLogRepository auditLogRepository,
+    INotificationLogRepository notificationLogRepository,
+    ISubscriptionRepository subscriptionRepository,
+    IInvoiceRepository invoiceRepository,
+    IPaymentGateway paymentGateway,
     IUnitOfWork unitOfWork,
     IFileStorage fileStorage) : ILgpdService
 {
@@ -229,7 +233,51 @@ public sealed class LgpdService(
                 ExecutedAtUtc = utcNow
             });
 
+        // Cancel any remaining Active/Paused subscriptions and Pending invoices (best-effort gateway cancel)
+        var openSubscriptions = await subscriptionRepository.ListActiveOrPausedByStudentIdIgnoreFiltersAsync(
+            studentId,
+            ct);
+        foreach (var subscription in openSubscriptions)
+        {
+            if (subscription.Status == SubscriptionStatus.Active
+                && !string.IsNullOrWhiteSpace(subscription.ExternalSubscriptionId))
+            {
+                try
+                {
+                    await paymentGateway.CancelSubscriptionAsync(subscription.ExternalSubscriptionId, ct);
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    // Best-effort gateway cancel during LGPD erasure.
+                }
+            }
+
+            subscription.Status = SubscriptionStatus.Canceled;
+        }
+
+        var pendingInvoices = await invoiceRepository.ListPendingByStudentIdIgnoreFiltersAsync(studentId, ct);
+        foreach (var invoice in pendingInvoices)
+        {
+            if (!string.IsNullOrWhiteSpace(invoice.ExternalChargeId))
+            {
+                try
+                {
+                    await paymentGateway.CancelChargeAsync(invoice.ExternalChargeId, ct);
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    // Best-effort gateway cancel during LGPD erasure.
+                }
+            }
+
+            invoice.Status = InvoiceStatus.Canceled;
+            invoice.CanceledReason = "Exclusão LGPD";
+        }
+
         await unitOfWork.SaveChangesAsync(ct);
+
+        // Redact recipient phone PII on historical notification logs for this student
+        await notificationLogRepository.RedactRecipientPhoneByStudentIdIgnoreFiltersAsync(studentId, ct);
 
         // Physically remove files from IFileStorage
         foreach (var storageKey in storageKeysToDelete)

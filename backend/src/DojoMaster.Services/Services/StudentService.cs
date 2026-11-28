@@ -43,6 +43,7 @@ public interface IStudentService
         bool? hasComorbidity,
         bool? medicalCertPending,
         string? status,
+        string? financialStatus = null,
         CancellationToken ct = default);
 }
 
@@ -51,6 +52,9 @@ public sealed class StudentService(
     IAcademyRepository academyRepository,
     ITeacherRepository teacherRepository,
     IStudentRepository studentRepository,
+    ISubscriptionRepository subscriptionRepository,
+    IInvoiceRepository invoiceRepository,
+    IPaymentGateway paymentGateway,
     IUnitOfWork unitOfWork,
     IFileStorage fileStorage) : IStudentService
 {
@@ -99,11 +103,12 @@ public sealed class StudentService(
         }
 
         var role = tenantContext.Role;
+        var isTeacher = string.Equals(role, UserRole.Teacher.ToString(), StringComparison.OrdinalIgnoreCase);
         if (string.Equals(role, UserRole.Admin.ToString(), StringComparison.OrdinalIgnoreCase))
         {
             // Admin has access to all students in the current academy
         }
-        else if (string.Equals(role, UserRole.Teacher.ToString(), StringComparison.OrdinalIgnoreCase))
+        else if (isTeacher)
         {
             var teacherId = await teacherRepository.GetTeacherIdByUserIdNoTrackingAsync(userId, ct);
             var isAssigned = teacherId is not null
@@ -124,7 +129,13 @@ public sealed class StudentService(
         }
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        return ServiceResult<StudentDetailDto>.Ok(EnrollmentService.ToDetailDto(student, today, fileStorage));
+        var invoices = await invoiceRepository.ListByStudentIdsNoTrackingAsync([student.Id], ct);
+        var dto = EnrichWithFinancialData(
+            EnrollmentService.ToDetailDto(student, today, fileStorage),
+            invoices,
+            includeFullHistory: !isTeacher);
+
+        return ServiceResult<StudentDetailDto>.Ok(dto);
     }
 
     public async Task<ServiceResult<StudentDetailDto>> UpdateStudentTeachersAsync(
@@ -194,7 +205,13 @@ public sealed class StudentService(
         await unitOfWork.SaveChangesAsync(ct);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        return ServiceResult<StudentDetailDto>.Ok(EnrollmentService.ToDetailDto(student, today, fileStorage));
+        var invoices = await invoiceRepository.ListByStudentIdsNoTrackingAsync([student.Id], ct);
+        var dto = EnrichWithFinancialData(
+            EnrollmentService.ToDetailDto(student, today, fileStorage),
+            invoices,
+            includeFullHistory: true);
+
+        return ServiceResult<StudentDetailDto>.Ok(dto);
     }
 
     public async Task<ServiceResult<StudentDetailDto>> UpdateStudentStatusAsync(
@@ -257,10 +274,48 @@ public sealed class StudentService(
             student.DataRetentionUntilUtc = null;
         }
 
+        if (parsedStatus is StudentStatus.Paused or StudentStatus.Inactive)
+        {
+            var subscriptionsToUpdate = parsedStatus == StudentStatus.Inactive
+                ? await subscriptionRepository.ListActiveOrPausedByStudentIdAsync(student.Id, ct)
+                : await subscriptionRepository.ListActiveByStudentIdAsync(student.Id, ct);
+
+            foreach (var subscription in subscriptionsToUpdate)
+            {
+                if (subscription.Status == SubscriptionStatus.Active
+                    && !string.IsNullOrWhiteSpace(subscription.ExternalSubscriptionId))
+                {
+                    await paymentGateway.CancelSubscriptionAsync(subscription.ExternalSubscriptionId, ct);
+                }
+
+                subscription.Status = parsedStatus == StudentStatus.Paused
+                    ? SubscriptionStatus.Paused
+                    : SubscriptionStatus.Canceled;
+            }
+
+            var pendingInvoices = await invoiceRepository.ListPendingByStudentIdAsync(student.Id, ct);
+            foreach (var invoice in pendingInvoices)
+            {
+                if (!string.IsNullOrWhiteSpace(invoice.ExternalChargeId))
+                {
+                    await paymentGateway.CancelChargeAsync(invoice.ExternalChargeId, ct);
+                }
+
+                invoice.Status = InvoiceStatus.Canceled;
+                invoice.CanceledReason = "Matrícula trancada/inativa";
+            }
+        }
+
         await unitOfWork.SaveChangesAsync(ct);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        return ServiceResult<StudentDetailDto>.Ok(EnrollmentService.ToDetailDto(student, today, fileStorage));
+        var invoices = await invoiceRepository.ListByStudentIdsNoTrackingAsync([student.Id], ct);
+        var dto = EnrichWithFinancialData(
+            EnrollmentService.ToDetailDto(student, today, fileStorage),
+            invoices,
+            includeFullHistory: true);
+
+        return ServiceResult<StudentDetailDto>.Ok(dto);
     }
 
     public async Task<ServiceResult<StudentDetailDto>> UploadMedicalCertificateAsync(
@@ -355,7 +410,13 @@ public sealed class StudentService(
         }
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        return ServiceResult<StudentDetailDto>.Ok(EnrollmentService.ToDetailDto(student, today, fileStorage));
+        var invoices = await invoiceRepository.ListByStudentIdsNoTrackingAsync([student.Id], ct);
+        var dto = EnrichWithFinancialData(
+            EnrollmentService.ToDetailDto(student, today, fileStorage),
+            invoices,
+            includeFullHistory: true);
+
+        return ServiceResult<StudentDetailDto>.Ok(dto);
     }
 
     public async Task<ServiceResult<StudentDetailDto>> ReviewMedicalCertificateAsync(
@@ -398,7 +459,13 @@ public sealed class StudentService(
         await unitOfWork.SaveChangesAsync(ct);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        return ServiceResult<StudentDetailDto>.Ok(EnrollmentService.ToDetailDto(student, today, fileStorage));
+        var invoices = await invoiceRepository.ListByStudentIdsNoTrackingAsync([student.Id], ct);
+        var dto = EnrichWithFinancialData(
+            EnrollmentService.ToDetailDto(student, today, fileStorage),
+            invoices,
+            includeFullHistory: true);
+
+        return ServiceResult<StudentDetailDto>.Ok(dto);
     }
 
     public async Task<ServiceResult<IReadOnlyList<StudentDetailDto>>> GetMyProfilesAsync(
@@ -411,9 +478,23 @@ public sealed class StudentService(
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var profiles = await studentRepository.ListByUserOrGuardianWithDetailsNoTrackingAsync(userId, ct);
+        var studentIds = profiles.Select(p => p.Id).ToList();
+        var allInvoices = await invoiceRepository.ListByStudentIdsNoTrackingAsync(studentIds, ct);
+        var invoicesByStudent = allInvoices
+            .GroupBy(i => i.StudentId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<Invoice>)g.ToList());
 
         var result = profiles
-            .Select(s => EnrollmentService.ToDetailDto(s, today, fileStorage))
+            .Select(s =>
+            {
+                var studentInvoices = invoicesByStudent.TryGetValue(s.Id, out var list)
+                    ? list
+                    : Array.Empty<Invoice>();
+                return EnrichWithFinancialData(
+                    EnrollmentService.ToDetailDto(s, today, fileStorage),
+                    studentInvoices,
+                    includeFullHistory: true);
+            })
             .ToList();
 
         return ServiceResult<IReadOnlyList<StudentDetailDto>>.Ok(result);
@@ -423,6 +504,7 @@ public sealed class StudentService(
         bool? hasComorbidity,
         bool? medicalCertPending,
         string? status,
+        string? financialStatus = null,
         CancellationToken ct = default)
     {
         if (tenantContext.AcademyId is null || tenantContext.UserId is not Guid userId)
@@ -446,6 +528,26 @@ public sealed class StudentService(
             parsedStatus = statusValue;
         }
 
+        bool? filterUpToDate = null;
+        if (!string.IsNullOrWhiteSpace(financialStatus))
+        {
+            var trimmedFinancial = financialStatus.Trim();
+            if (string.Equals(trimmedFinancial, "UpToDate", StringComparison.OrdinalIgnoreCase))
+            {
+                filterUpToDate = true;
+            }
+            else if (string.Equals(trimmedFinancial, "Overdue", StringComparison.OrdinalIgnoreCase))
+            {
+                filterUpToDate = false;
+            }
+            else
+            {
+                return ServiceResult<IReadOnlyList<StudentDetailDto>>.BadRequest(
+                    "INVALID_REQUEST",
+                    "Status financeiro inválido. Informe 'UpToDate' ou 'Overdue'.");
+            }
+        }
+
         Guid? filterTeacherId = null;
         if (string.Equals(tenantContext.Role, UserRole.Teacher.ToString(), StringComparison.OrdinalIgnoreCase))
         {
@@ -466,11 +568,67 @@ public sealed class StudentService(
             parsedStatus,
             ct);
 
+        var studentIds = students.Select(s => s.Id).ToList();
+        var allInvoices = await invoiceRepository.ListByStudentIdsNoTrackingAsync(studentIds, ct);
+        var invoicesByStudent = allInvoices
+            .GroupBy(i => i.StudentId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<Invoice>)g.ToList());
+
         var result = students
-            .Select(s => EnrollmentService.ToDetailDto(s, today, fileStorage))
+            .Select(s =>
+            {
+                var studentInvoices = invoicesByStudent.TryGetValue(s.Id, out var list)
+                    ? list
+                    : Array.Empty<Invoice>();
+                return EnrichWithFinancialData(
+                    EnrollmentService.ToDetailDto(s, today, fileStorage),
+                    studentInvoices,
+                    includeFullHistory: false);
+            })
+            .Where(dto => !filterUpToDate.HasValue || dto.IsUpToDate == filterUpToDate.Value)
             .ToList();
 
         return ServiceResult<IReadOnlyList<StudentDetailDto>>.Ok(result);
+    }
+
+    private static StudentDetailDto EnrichWithFinancialData(
+        StudentDetailDto dto,
+        IReadOnlyList<Invoice> invoices,
+        bool includeFullHistory)
+    {
+        var openInvoices = invoices
+            .Where(i => i.Status is InvoiceStatus.Pending or InvoiceStatus.Overdue)
+            .OrderBy(i => i.DueDate)
+            .ThenByDescending(i => i.CreatedAtUtc)
+            .Select(InvoiceService.ToDto)
+            .ToList();
+
+        var overdueCount = invoices.Count(i => i.Status == InvoiceStatus.Overdue);
+        var isUpToDate = overdueCount == 0;
+
+        var summary = new StudentFinancialSummaryDto(
+            IsUpToDate: isUpToDate,
+            OpenInvoicesCount: openInvoices.Count,
+            OverdueInvoicesCount: overdueCount,
+            OpenInvoices: openInvoices);
+
+        var history = includeFullHistory
+            ? invoices
+                .OrderByDescending(i => i.DueDate)
+                .ThenByDescending(i => i.CreatedAtUtc)
+                .Select(InvoiceService.ToDto)
+                .ToList()
+            : null;
+
+        return dto with
+        {
+            FinancialSummary = summary,
+            Invoices = history,
+            IsUpToDate = isUpToDate,
+            OpenInvoicesCount = openInvoices.Count,
+            OverdueInvoicesCount = overdueCount,
+            OpenInvoices = openInvoices
+        };
     }
 
     private static bool TryDecodeMedicalCertificate(string base64Content, out byte[]? bytes)

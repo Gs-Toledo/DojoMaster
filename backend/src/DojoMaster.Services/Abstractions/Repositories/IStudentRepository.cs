@@ -26,6 +26,7 @@ public interface IStudentRepository
     Task<Student?> GetByIdAndAcademyForAnonymizationIgnoreFiltersAsync(Guid academyId, Guid studentId, CancellationToken ct = default);
     Task<Student?> GetByIdAndAcademyForExportIgnoreFiltersAsync(Guid academyId, Guid studentId, CancellationToken ct = default);
     Task<List<(Guid StudentId, Guid AcademyId)>> ListExpiredInactiveIdsIgnoreFiltersAsync(DateTime utcNow, CancellationToken ct = default);
+    Task<List<Student>> ListForDashboardNoTrackingAsync(CancellationToken ct = default);
     void Add(Student student);
     void RemoveStudentTeacher(StudentTeacher link);
     void RemoveParqForms(IEnumerable<ParqForm> forms);

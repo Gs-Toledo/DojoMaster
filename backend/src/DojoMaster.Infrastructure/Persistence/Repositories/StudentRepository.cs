@@ -182,6 +182,15 @@ public sealed class StudentRepository(AppDbContext db) : IStudentRepository
         return rows.Select(r => (r.Id, r.AcademyId)).ToList();
     }
 
+    public Task<List<Student>> ListForDashboardNoTrackingAsync(CancellationToken ct = default) =>
+        db.Students
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(s => s.StudentModalities)
+                .ThenInclude(sm => sm.Modality)
+            .Include(s => s.ComorbidityFlags)
+            .ToListAsync(ct);
+
     public void Add(Student student) => db.Students.Add(student);
 
     public void RemoveStudentTeacher(StudentTeacher link) => db.StudentTeachers.Remove(link);

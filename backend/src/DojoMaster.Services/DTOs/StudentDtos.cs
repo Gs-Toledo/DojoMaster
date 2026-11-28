@@ -99,7 +99,13 @@ public sealed record StudentDetailDto(
     string? MedicalCertificatePresignedUrl = null,
     IReadOnlyList<StudentModalitySummaryDto>? Modalities = null,
     IReadOnlyList<StudentTeacherSummaryDto>? Teachers = null,
-    IReadOnlyList<ComorbidityFlagDto>? ComorbidityFlags = null);
+    IReadOnlyList<ComorbidityFlagDto>? ComorbidityFlags = null,
+    StudentFinancialSummaryDto? FinancialSummary = null,
+    IReadOnlyList<InvoiceDto>? Invoices = null,
+    bool IsUpToDate = true,
+    int OpenInvoicesCount = 0,
+    int OverdueInvoicesCount = 0,
+    IReadOnlyList<InvoiceDto>? OpenInvoices = null);
 
 public sealed record UpdateStudentTeachersRequest(IReadOnlyList<Guid> TeacherIds);
 

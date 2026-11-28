@@ -97,12 +97,14 @@ public sealed class StudentsController(
         [FromQuery] bool? hasComorbidity,
         [FromQuery] bool? medicalCertPending,
         [FromQuery] string? status,
+        [FromQuery] string? financialStatus,
         CancellationToken cancellationToken)
     {
         var result = await studentService.GetTeacherStudentsAsync(
             hasComorbidity,
             medicalCertPending,
             status,
+            financialStatus,
             cancellationToken);
 
         return FromResult(result);
