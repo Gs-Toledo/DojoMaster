@@ -109,10 +109,14 @@ export function TenantThemeProvider({ children }: { children: React.ReactNode })
   const setBranding = useCallback((dto: AcademyBrandingDto | null) => {
     setBrandingState(dto);
     if (typeof window !== 'undefined') {
-      if (dto) {
-        window.localStorage.setItem(BRANDING_STORAGE_KEY, JSON.stringify(dto));
-      } else {
-        window.localStorage.removeItem(BRANDING_STORAGE_KEY);
+      try {
+        if (dto && typeof window.localStorage?.setItem === 'function') {
+          window.localStorage.setItem(BRANDING_STORAGE_KEY, JSON.stringify(dto));
+        } else if (!dto && typeof window.localStorage?.removeItem === 'function') {
+          window.localStorage.removeItem(BRANDING_STORAGE_KEY);
+        }
+      } catch {
+        // Ignore storage errors (e.g. private mode or test environments without localStorage)
       }
     }
   }, []);
