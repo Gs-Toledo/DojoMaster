@@ -20,6 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\DojoMaster.Domain\DojoMaster.Domain.csproj" />
+    <ProjectReference Include="..\..\src\DojoMaster.Services\DojoMaster.Services.csproj" />
+    <ProjectReference Include="..\..\src\DojoMaster.Infrastructure\DojoMaster.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\DojoMaster.Api\DojoMaster.Api.csproj" />
   </ItemGroup>
 

@@ -2,10 +2,11 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using DojoMaster.Api.Data;
-using DojoMaster.Api.Data.Entities;
-using DojoMaster.Api.Features.Auth;
-using DojoMaster.Api.Features.Teachers;
+using DojoMaster.Domain.Entities;
+using DojoMaster.Domain.Enums;
+using DojoMaster.Infrastructure.Persistence;
+using DojoMaster.Services.Common;
+using DojoMaster.Services.DTOs;
 using DojoMaster.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -369,7 +370,7 @@ public sealed class TeacherAssignmentTests : IClassFixture<ApiTestFactory>
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
 
-        var error = await response.Content.ReadFromJsonAsync<DojoMaster.Api.Common.ApiError>();
+        var error = await response.Content.ReadFromJsonAsync<ApiError>();
         Assert.NotNull(error);
         Assert.Equal("EMAIL_ALREADY_EXISTS", error.ErrorCode);
     }
@@ -429,7 +430,7 @@ public sealed class TeacherAssignmentTests : IClassFixture<ApiTestFactory>
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
 
-        var error = await response.Content.ReadFromJsonAsync<DojoMaster.Api.Common.ApiError>();
+        var error = await response.Content.ReadFromJsonAsync<ApiError>();
         Assert.NotNull(error);
         Assert.Equal("TEACHER_NOT_FOUND", error.ErrorCode);
     }

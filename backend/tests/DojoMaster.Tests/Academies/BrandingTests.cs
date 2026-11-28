@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
-using DojoMaster.Api.Common;
-using DojoMaster.Api.Data;
-using DojoMaster.Api.Data.Entities;
-using DojoMaster.Api.Features.Academies;
+using DojoMaster.Domain.Entities;
+using DojoMaster.Infrastructure.Persistence;
+using DojoMaster.Services.Common;
+using DojoMaster.Services.DTOs;
 using DojoMaster.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

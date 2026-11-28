@@ -1,14 +1,13 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using DojoMaster.Api.Common;
-using DojoMaster.Api.Common.Storage;
-using DojoMaster.Api.Data;
-using DojoMaster.Api.Data.Entities;
-using DojoMaster.Api.Features.Auth;
-using DojoMaster.Api.Features.Comorbidities;
-using DojoMaster.Api.Features.Students;
-using DojoMaster.Api.Features.Teachers;
+using DojoMaster.Domain.Entities;
+using DojoMaster.Domain.Enums;
+using DojoMaster.Infrastructure.Persistence;
+using DojoMaster.Services.Abstractions;
+using DojoMaster.Services.Common;
+using DojoMaster.Services.DTOs;
+using DojoMaster.Services.Services;
 using DojoMaster.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -486,7 +485,7 @@ public sealed class ComorbidityAndIsolationTests : IClassFixture<ApiTestFactory>
         Assert.Equal("INVALID_MEDICAL_CERTIFICATE", invalidCertErr.ErrorCode);
 
         // Oversized (> 5 MB) certificate -> 400 INVALID_MEDICAL_CERTIFICATE
-        var oversizedBase64 = Convert.ToBase64String(new byte[StudentEndpoints.MaxMedicalCertificateBytes + 1]);
+        var oversizedBase64 = Convert.ToBase64String(new byte[StudentService.MaxMedicalCertificateBytes + 1]);
         var oversizedResp = await adminClient.PostAsJsonAsync(
             $"/api/students/{student.Id}/medical-certificate",
             new UploadMedicalCertificateRequest(oversizedBase64, "application/pdf"));

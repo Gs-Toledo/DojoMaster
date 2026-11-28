@@ -1,0 +1,23 @@
+using DojoMaster.Services.Services;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DojoMaster.Services;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplicationServices(this IServiceCollection services)
+    {
+        services.AddScoped<IAcademyService, AcademyService>();
+        services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IModalityService, ModalityService>();
+        services.AddScoped<ITeacherService, TeacherService>();
+        services.AddScoped<IEnrollmentService, EnrollmentService>();
+        services.AddScoped<IStudentService, StudentService>();
+        services.AddScoped<IComorbidityService, ComorbidityService>();
+        services.AddScoped<IEnrollmentPdfService, EnrollmentPdfService>();
+        services.AddScoped<ILgpdService, LgpdService>();
+
+        return services;
+    }
+}

@@ -1,31 +1,26 @@
 using System.Text;
-using DojoMaster.Api.Common;
-using DojoMaster.Api.Common.Storage;
-using DojoMaster.Api.Data;
-using DojoMaster.Api.Features.Academies;
-using DojoMaster.Api.Features.Auth;
-using DojoMaster.Api.Features.Comorbidities;
-using DojoMaster.Api.Features.Lgpd;
-using DojoMaster.Api.Features.Pdf;
-using DojoMaster.Api.Features.Students;
-using DojoMaster.Api.Features.Teachers;
+using DojoMaster.Api.Security;
+using DojoMaster.Infrastructure;
+using DojoMaster.Services;
+using DojoMaster.Services.Abstractions;
+using DojoMaster.Services.Common;
+using DojoMaster.Services.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using QuestPDF.Infrastructure;
-
-QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services
+    .AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.SuppressModelStateInvalidFilter = true;
+    });
+
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
-builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
-builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
-builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
-builder.Services.AddSingleton<IEnrollmentPdfGenerator, QuestPdfEnrollmentPdfGenerator>();
-builder.Services.AddScoped<ILgpdService, LgpdService>();
-builder.Services.AddHostedService<RetentionPurgeWorker>();
+builder.Services.AddApplicationServices();
+builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 
@@ -70,22 +65,12 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy("TeacherOrAdmin", policy => policy.RequireRole("Admin", "Teacher"))
     .AddPolicy("Authenticated", policy => policy.RequireAuthenticatedUser());
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
-
 var app = builder.Build();
 
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapAcademyEndpoints();
-app.MapAuthEndpoints();
-app.MapTeacherEndpoints();
-app.MapPublicEnrollmentEndpoints();
-app.MapStudentEndpoints();
-app.MapComorbidityEndpoints();
-app.MapPdfEndpoints();
-app.MapLgpdEndpoints();
+app.MapControllers();
 
 app.Run();
 
