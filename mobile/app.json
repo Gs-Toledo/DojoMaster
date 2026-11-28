@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "DojoMaster",
+    "slug": "dojomaster",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "dojomaster",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.dojomaster.app"
+    },
+    "android": {
+      "package": "com.dojomaster.app"
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "root": "./src/app"
+        }
+      ],
+      "expo-secure-store"
+    ]
+  }
+}

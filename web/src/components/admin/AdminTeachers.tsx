@@ -253,13 +253,12 @@ export function AdminTeachers() {
                     control={
                       <Checkbox
                         checked={modalityIds.includes(mod.id)}
-                        onChange={(e) =>
-                          setModalityIds((prev) =>
-                            e.target.checked
-                              ? [...prev, mod.id]
-                              : prev.filter((id) => id !== mod.id)
-                          )
-                        }
+                        onChange={(e) => {
+                          const nextIds = e.target.checked
+                            ? [...modalityIds, mod.id]
+                            : modalityIds.filter((id) => id !== mod.id);
+                          setModalityIds(nextIds);
+                        }}
                       />
                     }
                     label={mod.name}

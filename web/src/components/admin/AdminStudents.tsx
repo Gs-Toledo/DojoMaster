@@ -348,11 +348,11 @@ export function AdminStudents() {
                   <Checkbox
                     checked={selectedTeacherIds.includes(teacher.id)}
                     onChange={(e) => {
-                      setSelectedTeacherIds((prev) =>
-                        e.target.checked
-                          ? [...prev, teacher.id]
-                          : prev.filter((id) => id !== teacher.id)
-                      );
+                      const checked = e.target.checked;
+                      const nextIds = checked
+                        ? [...selectedTeacherIds, teacher.id]
+                        : selectedTeacherIds.filter((id) => id !== teacher.id);
+                      setSelectedTeacherIds(nextIds);
                     }}
                   />
                 }

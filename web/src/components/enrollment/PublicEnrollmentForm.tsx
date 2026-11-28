@@ -110,50 +110,54 @@ export function PublicEnrollmentForm({ slug }: PublicEnrollmentFormProps) {
     t('enrollment.stepSignature'),
   ];
 
+  const validatePersonalStep = (): string | null => {
+    if (!formData.fullName.trim()) {
+      return t('enrollment.validation.fullNameRequired');
+    }
+    if (!formData.birthDate) {
+      return t('enrollment.validation.birthDateRequired');
+    }
+    return null;
+  };
+
+  const validateGuardianStep = (): string | null => {
+    if (!isMinorFromBirthDate(formData.birthDate)) {
+      return null;
+    }
+    const g = formData.guardian;
+    const requiredFields = [g.fullName, g.rg, g.cpf, g.email, g.phoneWhatsapp, g.password];
+    if (requiredFields.some((field) => !field.trim())) {
+      return t('enrollment.validation.guardianRequired');
+    }
+    return null;
+  };
+
+  const validateSignatureStep = (): string | null => {
+    if (!formData.waiverAccepted) {
+      return t('enrollment.validation.waiverRequired');
+    }
+    if (!formData.lgpdConsentAccepted) {
+      return t('enrollment.validation.lgpdRequired');
+    }
+    if (!formData.waiverStudentSignatureBase64) {
+      return t('enrollment.validation.studentSignatureRequired');
+    }
+    if (isMinorFromBirthDate(formData.birthDate) && !formData.waiverGuardianSignatureBase64) {
+      return t('enrollment.validation.guardianSignatureRequired');
+    }
+    return null;
+  };
+
   const validateStep = (step: number): string | null => {
     if (step === 0) {
-      if (!formData.fullName.trim()) {
-        return t('enrollment.validation.fullNameRequired');
-      }
-      if (!formData.birthDate) {
-        return t('enrollment.validation.birthDateRequired');
-      }
-      return null;
+      return validatePersonalStep();
     }
-
     if (step === 1) {
-      if (isMinorFromBirthDate(formData.birthDate)) {
-        const g = formData.guardian;
-        if (
-          !g.fullName.trim() ||
-          !g.rg.trim() ||
-          !g.cpf.trim() ||
-          !g.email.trim() ||
-          !g.phoneWhatsapp.trim() ||
-          !g.password.trim()
-        ) {
-          return t('enrollment.validation.guardianRequired');
-        }
-      }
-      return null;
+      return validateGuardianStep();
     }
-
     if (step === 3) {
-      if (!formData.waiverAccepted) {
-        return t('enrollment.validation.waiverRequired');
-      }
-      if (!formData.lgpdConsentAccepted) {
-        return t('enrollment.validation.lgpdRequired');
-      }
-      if (!formData.waiverStudentSignatureBase64) {
-        return t('enrollment.validation.studentSignatureRequired');
-      }
-      if (isMinorFromBirthDate(formData.birthDate) && !formData.waiverGuardianSignatureBase64) {
-        return t('enrollment.validation.guardianSignatureRequired');
-      }
-      return null;
+      return validateSignatureStep();
     }
-
     return null;
   };
 
