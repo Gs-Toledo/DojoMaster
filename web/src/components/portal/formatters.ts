@@ -101,10 +101,17 @@ export function formatPtBrDate(value?: string | null): string {
 export function sanitizeFilenameSegment(name: string): string {
   const cleaned = name
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9._-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return cleaned || 'aluno';
+    .replaceAll(/[\u0300-\u036f]/g, '')
+    .replaceAll(/[^a-zA-Z0-9._-]+/g, '-');
+  let start = 0;
+  let end = cleaned.length;
+  while (start < end && cleaned.codePointAt(start) === 45) {
+    start += 1;
+  }
+  while (end > start && cleaned.codePointAt(end - 1) === 45) {
+    end -= 1;
+  }
+  return cleaned.slice(start, end) || 'aluno';
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {

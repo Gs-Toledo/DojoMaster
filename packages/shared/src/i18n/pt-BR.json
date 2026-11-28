@@ -566,5 +566,20 @@
     "masterFemale": "Avatar master feminino",
     "anonymized": "Avatar de usuário anonimizado",
     "default": "Avatar do aluno"
+  },
+  "mobile": {
+    "copied": "Copiado para a área de transferência!",
+    "copyFailed": "Não foi possível copiar automaticamente.",
+    "downloadingPdf": "Baixando ficha oficial...",
+    "sharePdf": "Compartilhar / Abrir PDF",
+    "pdfShareError": "Não foi possível baixar ou compartilhar o PDF.",
+    "pullToRefresh": "Puxe para atualizar",
+    "selectFileSource": "Escolher origem do arquivo",
+    "takePhoto": "Tirar foto",
+    "chooseFromGallery": "Escolher da galeria",
+    "chooseDocument": "Escolher PDF / documento",
+    "invalidFileType": "Formato não permitido. Envie PDF, PNG, JPEG ou WEBP.",
+    "openBoletoError": "Não foi possível abrir o link do boleto.",
+    "adminDesktopHint": "Painel administrativo completo disponível na versão web."
   }
 }

@@ -126,8 +126,8 @@ export function AdminWhatsApp() {
                       value={rule.daysOffset}
                       onChange={(e) => {
                         const val = Number(e.target.value);
-                        setRules((prev) =>
-                          prev.map((item, i) => (i === idx ? { ...item, daysOffset: val } : item))
+                        setRules(
+                          rules.map((item, i) => (i === idx ? { ...item, daysOffset: val } : item))
                         );
                       }}
                       fullWidth
@@ -140,8 +140,8 @@ export function AdminWhatsApp() {
                       value={rule.templateName}
                       onChange={(e) => {
                         const val = e.target.value;
-                        setRules((prev) =>
-                          prev.map((item, i) => (i === idx ? { ...item, templateName: val } : item))
+                        setRules(
+                          rules.map((item, i) => (i === idx ? { ...item, templateName: val } : item))
                         );
                       }}
                       fullWidth
@@ -154,8 +154,8 @@ export function AdminWhatsApp() {
                           checked={rule.isActive}
                           onChange={(e) => {
                             const checked = e.target.checked;
-                            setRules((prev) =>
-                              prev.map((item, i) =>
+                            setRules(
+                              rules.map((item, i) =>
                                 i === idx ? { ...item, isActive: checked } : item
                               )
                             );

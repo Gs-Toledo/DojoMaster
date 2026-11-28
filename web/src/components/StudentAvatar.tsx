@@ -137,6 +137,19 @@ export interface StudentAvatarProps {
   size?: number;
 }
 
+function resolveCustomImageUrl(
+  avatarUrl?: string | null,
+  resolvedAvatarUrl?: string | null
+): string | null {
+  if (isCustomImageUrl(avatarUrl)) {
+    return avatarUrl;
+  }
+  if (isCustomImageUrl(resolvedAvatarUrl)) {
+    return resolvedAvatarUrl;
+  }
+  return null;
+}
+
 export function StudentAvatar({
   avatarUrl,
   avatarKey,
@@ -146,11 +159,7 @@ export function StudentAvatar({
 }: StudentAvatarProps) {
   const { t } = useI18n();
 
-  const customUrl = isCustomImageUrl(avatarUrl)
-    ? avatarUrl
-    : isCustomImageUrl(resolvedAvatarUrl)
-      ? resolvedAvatarUrl
-      : null;
+  const customUrl = resolveCustomImageUrl(avatarUrl, resolvedAvatarUrl);
 
   if (customUrl) {
     return (

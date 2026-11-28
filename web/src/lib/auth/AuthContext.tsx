@@ -51,13 +51,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { loadBrandingBySlug } = useTenantTheme();
 
   const logout = useCallback(() => {
-    apiClient.getTokenStorage().clearTokens();
+    Promise.resolve(apiClient.getTokenStorage().clearTokens()).catch(() => {});
     setUser(null);
   }, []);
 
   const refreshCurrentUser = useCallback(async (): Promise<CurrentUserDto | null> => {
     const tokenStorage = apiClient.getTokenStorage();
-    if (!tokenStorage.getAccessToken() && !tokenStorage.getRefreshToken()) {
+    const [accessToken, refreshToken] = await Promise.all([
+      tokenStorage.getAccessToken(),
+      tokenStorage.getRefreshToken(),
+    ]);
+    if (!accessToken && !refreshToken) {
       setUser(null);
       return null;
     }
@@ -67,7 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(me);
       return me;
     } catch {
-      tokenStorage.clearTokens();
+      await tokenStorage.clearTokens();
       setUser(null);
       return null;
     }
@@ -112,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         { authenticated: false }
       );
 
-      apiClient.getTokenStorage().setTokens(tokens);
+      await apiClient.getTokenStorage().setTokens(tokens);
 
       if (typeof window !== 'undefined') {
         window.localStorage.setItem(ACADEMY_SLUG_STORAGE_KEY, normalizedSlug);
