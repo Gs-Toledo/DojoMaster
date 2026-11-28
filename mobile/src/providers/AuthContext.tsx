@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { ApiClient } from '@dojomaster/shared/client';
+import type { ApiClient, TokenStorage } from '@dojomaster/shared/client';
 import type { AuthTokenResponse, CurrentUserDto } from '@dojomaster/shared/types';
 import { apiClient as defaultApiClient } from '@/adapters/apiClient';
 import { getAcademySlug, setAcademySlug as persistAcademySlug } from '@/adapters/secureTokenStorage';
@@ -22,6 +22,8 @@ export interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   academySlug: string | null;
+  apiClient: ApiClient;
+  tokenStorage: TokenStorage;
   login: (academySlug: string, identifier: string, password: string) => Promise<CurrentUserDto>;
   logout: () => Promise<void>;
   refreshCurrentUser: () => Promise<CurrentUserDto | null>;
@@ -33,6 +35,8 @@ const AuthContext = createContext<AuthContextValue>({
   isLoading: true,
   isAuthenticated: false,
   academySlug: null,
+  apiClient: defaultApiClient,
+  tokenStorage: defaultApiClient.getTokenStorage(),
   login: async () => {
     throw new Error('AuthProvider not mounted');
   },
@@ -142,12 +146,14 @@ export function AuthProvider({
       isLoading,
       isAuthenticated: Boolean(user),
       academySlug,
+      apiClient: client,
+      tokenStorage: client.getTokenStorage(),
       login,
       logout,
       refreshCurrentUser,
       getRoleHomePath,
     }),
-    [user, isLoading, academySlug, login, logout, refreshCurrentUser]
+    [user, isLoading, academySlug, client, login, logout, refreshCurrentUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

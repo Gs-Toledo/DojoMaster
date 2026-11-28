@@ -37,6 +37,38 @@ jest.mock('@expo/vector-icons', () => {
   };
 });
 
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: jest.fn(async () => true),
+  getStringAsync: jest.fn(async () => ''),
+}));
+
+jest.mock('expo-file-system', () => ({
+  cacheDirectory: 'file:///cache/',
+  documentDirectory: 'file:///documents/',
+  EncodingType: {
+    Base64: 'base64',
+    UTF8: 'utf8',
+  },
+  downloadAsync: jest.fn(async (_url: string, fileUri: string) => ({
+    uri: fileUri,
+    status: 200,
+    headers: {},
+  })),
+  readAsStringAsync: jest.fn(async () => 'ZHVtbXk='),
+}));
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => undefined),
+}));
+
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: jest.fn(async () => ({
+    canceled: true,
+    assets: null,
+  })),
+}));
+
 beforeEach(() => {
   mockSecureStoreMemory.clear();
 });
