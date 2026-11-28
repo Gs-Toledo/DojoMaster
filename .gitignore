@@ -18,8 +18,9 @@ build/
 appsettings.Development.json
 appsettings.Local.json
 
-# OS / IDE / Superpowers scratch
+# OS / IDE / Superpowers scratch & local docs
 .superpowers/
+docs/superpowers/
 .DS_Store
 Thumbs.db
 .idea/
