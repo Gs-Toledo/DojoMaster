@@ -328,8 +328,53 @@
   },
   "teacher": {
     "title": "Meus Alunos",
+    "subtitle": "Acompanhe seus alunos vinculados, alertas de saúde (comorbidades) e pendências financeiras.",
     "comorbidityAlert": "Atenção de Saúde",
-    "pendingMedicalCert": "Atestado Pendente"
+    "pendingMedicalCert": "Atestado Pendente",
+    "loadingStudents": "Carregando alunos vinculados...",
+    "emptyStudents": "Nenhum aluno encontrado com os filtros selecionados.",
+    "filters": {
+      "withComorbidity": "Com Comorbidade",
+      "medicalCertPending": "Atestado Pendente",
+      "financialLabel": "Financeiro",
+      "financialAll": "Todos",
+      "financialUpToDate": "Em dia",
+      "financialOverdue": "Inadimplente"
+    },
+    "table": {
+      "student": "Aluno",
+      "modalities": "Modalidades",
+      "health": "Saúde / Comorbidades",
+      "medicalCert": "Atestado",
+      "financial": "Financeiro",
+      "actions": "Ações",
+      "viewDetails": "Ver ficha",
+      "openInvoicesCount": "{count} em aberto",
+      "overdueInvoicesCount": "{count} em atraso",
+      "noComorbidity": "Sem alertas"
+    },
+    "drawer": {
+      "title": "Ficha do Aluno",
+      "downloadPdf": "Baixar Ficha (PDF)",
+      "downloadingPdf": "Gerando PDF...",
+      "openInvoicesTitle": "Boletos / Cobranças em Aberto",
+      "noOpenInvoices": "Nenhuma cobrança em aberto.",
+      "comorbiditiesTitle": "Alertas de Saúde / Comorbidades",
+      "noComorbidities": "Nenhuma comorbidade registrada.",
+      "addComorbidity": "Adicionar Comorbidade",
+      "editComorbidity": "Editar Comorbidade",
+      "titleLabel": "Título do Alerta",
+      "descriptionLabel": "Descrição / Orientações de Tatame",
+      "severityLabel": "Severidade",
+      "saveComorbidity": "Salvar Alerta",
+      "comorbiditySaved": "Alerta de saúde salvo com sucesso!",
+      "comorbidityRemoved": "Alerta de saúde removido.",
+      "severity": {
+        "Info": "Informativo",
+        "Attention": "Atenção",
+        "Critical": "Crítico"
+      }
+    }
   },
   "admin": {
     "title": "Painel Administrativo",
