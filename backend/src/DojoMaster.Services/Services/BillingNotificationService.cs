@@ -119,12 +119,24 @@ public sealed class BillingNotificationService(
 
         foreach (var item in request.Rules)
         {
-            if (!Enum.TryParse<NotificationTriggerType>(item.TriggerType, ignoreCase: true, out var triggerType)
+            var rawTrigger = item?.TriggerType?.Trim();
+            if (item is null
+                || string.IsNullOrWhiteSpace(rawTrigger)
+                || int.TryParse(rawTrigger, out _)
+                || !Enum.TryParse<NotificationTriggerType>(rawTrigger, ignoreCase: true, out var triggerType)
+                || !Enum.IsDefined(triggerType)
                 || triggerType == NotificationTriggerType.ManualResend)
             {
                 return ServiceResult<List<BillingNotificationRuleDto>>.BadRequest(
                     "INVALID_REQUEST",
-                    $"Tipo de gatilho inválido: '{item.TriggerType}'.");
+                    $"Tipo de gatilho inválido: '{item?.TriggerType}'.");
+            }
+
+            if (item.DaysOffset is < -60 or > 60)
+            {
+                return ServiceResult<List<BillingNotificationRuleDto>>.BadRequest(
+                    "INVALID_REQUEST",
+                    "O deslocamento em dias deve estar entre -60 e 60.");
             }
 
             if (!seenTriggers.Add(triggerType))
@@ -172,7 +184,10 @@ public sealed class BillingNotificationService(
         NotificationStatus? parsedStatus = null;
         if (!string.IsNullOrWhiteSpace(status))
         {
-            if (!Enum.TryParse<NotificationStatus>(status.Trim(), ignoreCase: true, out var s))
+            var trimmedStatus = status.Trim();
+            if (int.TryParse(trimmedStatus, out _)
+                || !Enum.TryParse<NotificationStatus>(trimmedStatus, ignoreCase: true, out var s)
+                || !Enum.IsDefined(s))
             {
                 return ServiceResult<List<NotificationLogDto>>.BadRequest(
                     "INVALID_REQUEST",
@@ -299,27 +314,53 @@ public sealed class BillingNotificationService(
                     continue;
                 }
 
-                var message = BuildBillingMessage(invoice, invoice.Student, recipientPhone, rule.TemplateName);
-                var sendResult = await whatsAppClient.SendBillingTemplateAsync(message, ct);
-
-                var log = new NotificationLog
+                try
                 {
-                    AcademyId = invoice.AcademyId,
-                    InvoiceId = invoice.Id,
-                    RecipientPhone = recipientPhone,
-                    TriggerType = rule.TriggerType,
-                    ExternalMessageId = sendResult.ExternalMessageId,
-                    Status = sendResult.Success ? NotificationStatus.Sent : NotificationStatus.Failed,
-                    ErrorMessage = Truncate(sendResult.ErrorMessage, 500),
-                    SentAtUtc = DateTime.UtcNow
-                };
+                    var message = BuildBillingMessage(invoice, invoice.Student, recipientPhone, rule.TemplateName);
+                    var sendResult = await whatsAppClient.SendBillingTemplateAsync(message, ct);
 
-                await logRepository.AddAsync(log, ct);
-                await unitOfWork.SaveChangesAsync(ct);
+                    var log = new NotificationLog
+                    {
+                        AcademyId = invoice.AcademyId,
+                        InvoiceId = invoice.Id,
+                        RecipientPhone = recipientPhone,
+                        TriggerType = rule.TriggerType,
+                        ExternalMessageId = sendResult.ExternalMessageId,
+                        Status = sendResult.Success ? NotificationStatus.Sent : NotificationStatus.Failed,
+                        ErrorMessage = Truncate(sendResult.ErrorMessage, 500),
+                        SentAtUtc = DateTime.UtcNow
+                    };
 
-                if (sendResult.Success)
+                    await logRepository.AddAsync(log, ct);
+                    await unitOfWork.SaveChangesAsync(ct);
+
+                    if (sendResult.Success)
+                    {
+                        sentCount++;
+                    }
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
-                    sentCount++;
+                    try
+                    {
+                        var failedLog = new NotificationLog
+                        {
+                            AcademyId = invoice.AcademyId,
+                            InvoiceId = invoice.Id,
+                            RecipientPhone = recipientPhone,
+                            TriggerType = rule.TriggerType,
+                            Status = NotificationStatus.Failed,
+                            ErrorMessage = Truncate(ex.Message, 500),
+                            SentAtUtc = DateTime.UtcNow
+                        };
+
+                        await logRepository.AddAsync(failedLog, ct);
+                        await unitOfWork.SaveChangesAsync(ct);
+                    }
+                    catch
+                    {
+                        // Best-effort failure log; continue processing remaining invoices.
+                    }
                 }
             }
         }
@@ -370,7 +411,7 @@ public sealed class BillingNotificationService(
                     var log = await logRepository.GetByExternalMessageIdIgnoreFiltersAsync(
                         statusUpdate.Id.Trim(),
                         ct);
-                    if (log is null)
+                    if (log is null || !CanTransitionStatus(log.Status, mappedStatus.Value))
                     {
                         continue;
                     }
@@ -451,6 +492,31 @@ public sealed class BillingNotificationService(
             BoletoBarcode: invoice.BoletoBarcode,
             PixCopyPaste: invoice.PixCopyPaste);
     }
+
+    private static bool CanTransitionStatus(NotificationStatus current, NotificationStatus next)
+    {
+        if (current is NotificationStatus.Read or NotificationStatus.Failed)
+        {
+            return false;
+        }
+
+        if (next == NotificationStatus.Failed)
+        {
+            return current is NotificationStatus.Queued or NotificationStatus.Sent;
+        }
+
+        return GetDeliveryRank(next) > GetDeliveryRank(current);
+    }
+
+    private static int GetDeliveryRank(NotificationStatus status) =>
+        status switch
+        {
+            NotificationStatus.Queued => 0,
+            NotificationStatus.Sent => 1,
+            NotificationStatus.Delivered => 2,
+            NotificationStatus.Read => 3,
+            _ => -1
+        };
 
     private static NotificationStatus? MapMetaStatus(string rawStatus) =>
         rawStatus.Trim().ToLowerInvariant() switch

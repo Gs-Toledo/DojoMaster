@@ -69,18 +69,21 @@ public sealed class PaymentWebhookService(
         {
             case "PAYMENT_CONFIRMED":
             case "PAYMENT_RECEIVED":
-                invoice.Status = InvoiceStatus.Paid;
-                invoice.PaidAmountCents = (int)Math.Round(
-                    payload.Payment.Value * 100m,
-                    MidpointRounding.AwayFromZero);
-                var paidAt = payload.Payment.ConfirmedDate ?? payload.Payment.PaymentDate;
-                invoice.PaidAtUtc = paidAt switch
+                if (invoice.Status is InvoiceStatus.Pending or InvoiceStatus.Overdue)
                 {
-                    null => DateTime.UtcNow,
-                    { Kind: DateTimeKind.Utc } dt => dt,
-                    { Kind: DateTimeKind.Local } dt => dt.ToUniversalTime(),
-                    DateTime dt => DateTime.SpecifyKind(dt, DateTimeKind.Utc)
-                };
+                    invoice.Status = InvoiceStatus.Paid;
+                    invoice.PaidAmountCents = (int)Math.Round(
+                        payload.Payment.Value * 100m,
+                        MidpointRounding.AwayFromZero);
+                    var paidAt = payload.Payment.ConfirmedDate ?? payload.Payment.PaymentDate;
+                    invoice.PaidAtUtc = paidAt switch
+                    {
+                        null => DateTime.UtcNow,
+                        { Kind: DateTimeKind.Utc } dt => dt,
+                        { Kind: DateTimeKind.Local } dt => dt.ToUniversalTime(),
+                        DateTime dt => DateTime.SpecifyKind(dt, DateTimeKind.Utc)
+                    };
+                }
                 break;
 
             case "PAYMENT_OVERDUE":
@@ -91,9 +94,19 @@ public sealed class PaymentWebhookService(
                 break;
 
             case "PAYMENT_DELETED":
+                if (invoice.Status is InvoiceStatus.Pending or InvoiceStatus.Overdue)
+                {
+                    invoice.Status = InvoiceStatus.Canceled;
+                    invoice.CanceledReason = $"Webhook Asaas: {eventName}";
+                }
+                break;
+
             case "PAYMENT_REFUNDED":
-                invoice.Status = InvoiceStatus.Canceled;
-                invoice.CanceledReason = $"Webhook Asaas: {eventName}";
+                if (invoice.Status is InvoiceStatus.Paid or InvoiceStatus.Pending or InvoiceStatus.Overdue)
+                {
+                    invoice.Status = InvoiceStatus.Canceled;
+                    invoice.CanceledReason = "Webhook Asaas: PAYMENT_REFUNDED";
+                }
                 break;
         }
 

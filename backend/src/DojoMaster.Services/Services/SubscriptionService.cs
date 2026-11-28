@@ -36,13 +36,22 @@ public sealed class SubscriptionService(
             return ServiceResult<SubscriptionDto>.Forbidden();
         }
 
-        if (request.DueDay is < 1 or > 28
+        if (request is null
+            || request.DueDay is < 1 or > 28
             || request.DiscountCents < 0
             || !Enum.IsDefined(request.PaymentMethod))
         {
             return ServiceResult<SubscriptionDto>.BadRequest(
                 "INVALID_REQUEST",
                 "Dados da assinatura inválidos. O dia de vencimento deve estar entre 1 e 28 e o desconto não pode ser negativo.");
+        }
+
+        if (request.PaymentMethod == PaymentMethodPreference.CreditCardRecurring
+            && string.IsNullOrWhiteSpace(request.CreditCardToken))
+        {
+            return ServiceResult<SubscriptionDto>.BadRequest(
+                "INVALID_REQUEST",
+                "Token do cartão de crédito é obrigatório para assinatura recorrente.");
         }
 
         var student = await studentRepository.GetByIdNoTrackingAsync(request.StudentId, ct);
@@ -54,6 +63,13 @@ public sealed class SubscriptionService(
         if (student.Status == StudentStatus.Anonymized)
         {
             return ServiceResult<SubscriptionDto>.Conflict("ALREADY_ANONYMIZED", "Titular já anonimizado.");
+        }
+
+        if (student.Status != StudentStatus.Active)
+        {
+            return ServiceResult<SubscriptionDto>.Conflict(
+                "STUDENT_NOT_ACTIVE",
+                "Apenas alunos com matrícula ativa podem contratar assinaturas.");
         }
 
         var plan = await planRepository.GetByIdNoTrackingAsync(request.PlanId, ct);
@@ -93,49 +109,53 @@ public sealed class SubscriptionService(
             StudentId = student.Id,
             AmountCents = netAmountCents,
             DueDate = firstDueDate,
-            Status = InvoiceStatus.Pending
+            Status = netAmountCents == 0 ? InvoiceStatus.Waived : InvoiceStatus.Pending,
+            CanceledReason = netAmountCents == 0 ? "Desconto integral (100%)" : null
         };
 
-        if (request.PaymentMethod is PaymentMethodPreference.BoletoBolix or PaymentMethodPreference.Pix)
+        if (netAmountCents > 0)
         {
-            var chargeResult = await paymentGateway.CreateChargeAsync(
-                new GatewayChargeRequest(
-                    AcademyId: academyId,
-                    StudentId: student.Id,
-                    InvoiceId: initialInvoice.Id,
-                    CustomerName: student.FullName,
-                    CustomerCpf: student.Cpf,
-                    CustomerEmail: student.Email,
-                    AmountCents: netAmountCents,
-                    DueDate: firstDueDate,
-                    PaymentMethod: request.PaymentMethod,
-                    FinePercent: plan.FinePercent,
-                    InterestPercentMonth: plan.InterestPercentMonth),
-                ct);
+            if (request.PaymentMethod is PaymentMethodPreference.BoletoBolix or PaymentMethodPreference.Pix)
+            {
+                var chargeResult = await paymentGateway.CreateChargeAsync(
+                    new GatewayChargeRequest(
+                        AcademyId: academyId,
+                        StudentId: student.Id,
+                        InvoiceId: initialInvoice.Id,
+                        CustomerName: student.FullName,
+                        CustomerCpf: student.Cpf,
+                        CustomerEmail: student.Email,
+                        AmountCents: netAmountCents,
+                        DueDate: firstDueDate,
+                        PaymentMethod: request.PaymentMethod,
+                        FinePercent: plan.FinePercent,
+                        InterestPercentMonth: plan.InterestPercentMonth),
+                    ct);
 
-            initialInvoice.ExternalChargeId = chargeResult.ExternalChargeId;
-            initialInvoice.BoletoUrl = chargeResult.BoletoUrl;
-            initialInvoice.BoletoBarcode = chargeResult.BoletoBarcode;
-            initialInvoice.PixCopyPaste = chargeResult.PixCopyPaste;
-        }
-        else if (request.PaymentMethod == PaymentMethodPreference.CreditCardRecurring)
-        {
-            var subResult = await paymentGateway.CreateRecurringCardSubscriptionAsync(
-                new GatewaySubscriptionRequest(
-                    AcademyId: academyId,
-                    StudentId: student.Id,
-                    SubscriptionId: subscription.Id,
-                    CustomerName: student.FullName,
-                    CustomerCpf: student.Cpf,
-                    CustomerEmail: student.Email,
-                    AmountCents: netAmountCents,
-                    DueDay: request.DueDay,
-                    CreditCardToken: request.CreditCardToken,
-                    PlanType: plan.PlanType),
-                ct);
+                initialInvoice.ExternalChargeId = chargeResult.ExternalChargeId;
+                initialInvoice.BoletoUrl = chargeResult.BoletoUrl;
+                initialInvoice.BoletoBarcode = chargeResult.BoletoBarcode;
+                initialInvoice.PixCopyPaste = chargeResult.PixCopyPaste;
+            }
+            else if (request.PaymentMethod == PaymentMethodPreference.CreditCardRecurring)
+            {
+                var subResult = await paymentGateway.CreateRecurringCardSubscriptionAsync(
+                    new GatewaySubscriptionRequest(
+                        AcademyId: academyId,
+                        StudentId: student.Id,
+                        SubscriptionId: subscription.Id,
+                        CustomerName: student.FullName,
+                        CustomerCpf: student.Cpf,
+                        CustomerEmail: student.Email,
+                        AmountCents: netAmountCents,
+                        DueDay: request.DueDay,
+                        CreditCardToken: request.CreditCardToken,
+                        PlanType: plan.PlanType),
+                    ct);
 
-            subscription.ExternalSubscriptionId = subResult.ExternalSubscriptionId;
-            initialInvoice.ExternalChargeId = subResult.InitialExternalChargeId;
+                subscription.ExternalSubscriptionId = subResult.ExternalSubscriptionId;
+                initialInvoice.ExternalChargeId = subResult.InitialExternalChargeId;
+            }
         }
 
         subscriptionRepository.Add(subscription);

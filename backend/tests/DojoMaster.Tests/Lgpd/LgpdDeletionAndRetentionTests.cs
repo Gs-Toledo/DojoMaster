@@ -885,4 +885,112 @@ public sealed class LgpdDeletionAndRetentionTests : IClassFixture<ApiTestFactory
         Assert.Equal(HttpStatusCode.Conflict, deleteComorbResp.StatusCode);
         Assert.Equal("ALREADY_ANONYMIZED", (await deleteComorbResp.Content.ReadFromJsonAsync<ApiError>())!.ErrorCode);
     }
+
+    [Fact]
+    public async Task DeleteStudentData_RedactsNotificationLogPhones_AndCancelsOpenBilling()
+    {
+        var (academy, _, _) = await SeedAcademyAsync(
+            slug: "dojo-lgpd-notif-redact",
+            name: "CT LGPD Notif Redact",
+            adminEmail: "admin@lgpdredact.test",
+            password: "AdminPassword!123");
+
+        var studentId = Guid.NewGuid();
+        var planId = Guid.NewGuid();
+        var subId = Guid.NewGuid();
+        var invoiceId = Guid.NewGuid();
+        var logId = Guid.NewGuid();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var student = new Student
+            {
+                Id = studentId,
+                AcademyId = academy.Id,
+                FullName = "Aluno Notificado LGPD",
+                Cpf = "123.321.123-45",
+                BirthDate = new DateOnly(1994, 6, 15),
+                Sex = Sex.M,
+                Email = "notificado@lgpdredact.test",
+                Phone = "+5521987654321",
+                Status = StudentStatus.Inactive,
+                InactivatedAtUtc = DateTime.UtcNow.AddDays(-2)
+            };
+
+            var plan = new Plan
+            {
+                Id = planId,
+                AcademyId = academy.Id,
+                Name = "Plano LGPD",
+                PlanType = PlanType.Mensal,
+                AmountCents = 20000,
+                IsActive = true
+            };
+
+            var subscription = new Subscription
+            {
+                Id = subId,
+                AcademyId = academy.Id,
+                StudentId = studentId,
+                PlanId = planId,
+                PaymentMethod = PaymentMethodPreference.Pix,
+                AmountCents = 20000,
+                DueDay = 10,
+                Status = SubscriptionStatus.Active
+            };
+
+            var invoice = new Invoice
+            {
+                Id = invoiceId,
+                AcademyId = academy.Id,
+                StudentId = studentId,
+                SubscriptionId = subId,
+                ExternalChargeId = $"chg_lgpd_{Guid.NewGuid():N}",
+                AmountCents = 20000,
+                DueDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(5)),
+                Status = InvoiceStatus.Pending
+            };
+
+            var notificationLog = new NotificationLog
+            {
+                Id = logId,
+                AcademyId = academy.Id,
+                InvoiceId = invoiceId,
+                RecipientPhone = "+5521987654321",
+                TriggerType = NotificationTriggerType.BeforeDue,
+                ExternalMessageId = $"wamid.lgpd.{Guid.NewGuid():N}",
+                Status = NotificationStatus.Sent,
+                SentAtUtc = DateTime.UtcNow
+            };
+
+            db.Students.Add(student);
+            db.Plans.Add(plan);
+            db.Subscriptions.Add(subscription);
+            db.Invoices.Add(invoice);
+            db.NotificationLogs.Add(notificationLog);
+            await db.SaveChangesAsync();
+        }
+
+        using var adminClient = await CreateAuthenticatedClientAsync(
+            "dojo-lgpd-notif-redact",
+            "admin@lgpdredact.test",
+            "AdminPassword!123");
+
+        var deleteResp = await adminClient.PostAsync($"/api/lgpd/students/{studentId}/delete", null);
+        Assert.Equal(HttpStatusCode.NoContent, deleteResp.StatusCode);
+
+        using var verifyScope = _factory.Services.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var redactedLog = await verifyDb.NotificationLogs.IgnoreQueryFilters().SingleAsync(l => l.Id == logId);
+        Assert.Equal("[ANONIMIZADO]", redactedLog.RecipientPhone);
+
+        var canceledSub = await verifyDb.Subscriptions.IgnoreQueryFilters().SingleAsync(s => s.Id == subId);
+        Assert.Equal(SubscriptionStatus.Canceled, canceledSub.Status);
+
+        var canceledInvoice = await verifyDb.Invoices.IgnoreQueryFilters().SingleAsync(i => i.Id == invoiceId);
+        Assert.Equal(InvoiceStatus.Canceled, canceledInvoice.Status);
+    }
 }

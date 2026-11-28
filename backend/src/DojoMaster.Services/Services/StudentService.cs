@@ -103,11 +103,12 @@ public sealed class StudentService(
         }
 
         var role = tenantContext.Role;
+        var isTeacher = string.Equals(role, UserRole.Teacher.ToString(), StringComparison.OrdinalIgnoreCase);
         if (string.Equals(role, UserRole.Admin.ToString(), StringComparison.OrdinalIgnoreCase))
         {
             // Admin has access to all students in the current academy
         }
-        else if (string.Equals(role, UserRole.Teacher.ToString(), StringComparison.OrdinalIgnoreCase))
+        else if (isTeacher)
         {
             var teacherId = await teacherRepository.GetTeacherIdByUserIdNoTrackingAsync(userId, ct);
             var isAssigned = teacherId is not null
@@ -132,7 +133,7 @@ public sealed class StudentService(
         var dto = EnrichWithFinancialData(
             EnrollmentService.ToDetailDto(student, today, fileStorage),
             invoices,
-            includeFullHistory: true);
+            includeFullHistory: !isTeacher);
 
         return ServiceResult<StudentDetailDto>.Ok(dto);
     }

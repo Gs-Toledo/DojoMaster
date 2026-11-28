@@ -20,4 +20,8 @@ public interface INotificationLogRepository
         CancellationToken ct = default);
 
     Task AddAsync(NotificationLog log, CancellationToken ct = default);
+
+    Task<int> RedactRecipientPhoneByStudentIdIgnoreFiltersAsync(
+        Guid studentId,
+        CancellationToken ct = default);
 }

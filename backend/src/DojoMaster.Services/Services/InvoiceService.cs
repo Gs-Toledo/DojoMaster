@@ -72,8 +72,16 @@ public sealed class InvoiceService(
             return ServiceResult<InvoiceDto>.Forbidden();
         }
 
+        if (request is null)
+        {
+            return ServiceResult<InvoiceDto>.BadRequest(
+                "INVALID_REQUEST",
+                "Forma de pagamento e valor pago válidos são obrigatórios.");
+        }
+
         var trimmedMethod = request.PaymentMethod?.Trim();
         if (string.IsNullOrWhiteSpace(trimmedMethod)
+            || trimmedMethod.Length > 64
             || (request.PaidAmountCents.HasValue && request.PaidAmountCents.Value < 0))
         {
             return ServiceResult<InvoiceDto>.BadRequest(
@@ -92,6 +100,18 @@ public sealed class InvoiceService(
             return ServiceResult<InvoiceDto>.Conflict(
                 "INVALID_INVOICE_STATUS",
                 "Fatura não pode ser marcada como paga neste status.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(invoice.ExternalChargeId))
+        {
+            try
+            {
+                await paymentGateway.CancelChargeAsync(invoice.ExternalChargeId, ct);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                // Best-effort gateway cancellation; do not block recording manual payment.
+            }
         }
 
         invoice.Status = InvoiceStatus.Paid;
@@ -114,12 +134,19 @@ public sealed class InvoiceService(
             return ServiceResult<InvoiceDto>.Forbidden();
         }
 
-        var trimmedReason = request.Reason?.Trim();
-        if (string.IsNullOrWhiteSpace(trimmedReason))
+        if (request is null)
         {
             return ServiceResult<InvoiceDto>.BadRequest(
                 "INVALID_REQUEST",
                 "Motivo da isenção é obrigatório.");
+        }
+
+        var trimmedReason = request.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedReason) || trimmedReason.Length > 300)
+        {
+            return ServiceResult<InvoiceDto>.BadRequest(
+                "INVALID_REQUEST",
+                "Motivo da isenção é obrigatório e deve ter no máximo 300 caracteres.");
         }
 
         var invoice = await invoiceRepository.GetByIdAsync(id, ct);

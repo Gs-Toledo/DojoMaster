@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DojoMaster.Domain.Entities;
@@ -8,10 +9,12 @@ using DojoMaster.Domain.Enums;
 using DojoMaster.Infrastructure.Gateways;
 using DojoMaster.Infrastructure.Persistence;
 using DojoMaster.Services.Abstractions;
+using DojoMaster.Services.Abstractions.Repositories;
 using DojoMaster.Services.Common;
 using DojoMaster.Services.DTOs;
 using DojoMaster.Services.Services;
 using DojoMaster.Tests.Infrastructure;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -559,6 +562,273 @@ public sealed class WhatsAppBillingBotTests : IClassFixture<ApiTestFactory>
         Assert.Contains("01/12/2026", paramTexts);
         Assert.Contains("https://sandbox.asaas.com/b/pdf/123", paramTexts);
         Assert.Contains("000201PIX123", paramTexts);
+    }
+
+    [Fact]
+    public async Task MetaWhatsAppWebhook_ValidatesHmacSignatureWhenAppSecretConfigured_AndEnforcesMonotonicStatus()
+    {
+        const string appSecret = "meta-test-app-secret-2026";
+        var (academy, _) = await SeedAcademyWithAdminAsync(
+            slug: "dojo-whatsapp-hmac",
+            adminEmail: "admin@whatsapphmac.test",
+            password: "AdminPassword!123");
+
+        var externalMsgId = $"wamid.hmac.{Guid.NewGuid():N}";
+        Guid logId;
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var student = new Student
+            {
+                Id = Guid.NewGuid(),
+                AcademyId = academy.Id,
+                FullName = "Aluno HMAC",
+                BirthDate = new DateOnly(1994, 3, 12),
+                Sex = Sex.M,
+                Phone = "+5521944445555",
+                Status = StudentStatus.Active,
+                PlanType = PlanType.Mensal,
+                PaymentMethod = PaymentMethodPreference.Pix,
+                LgpdConsentAcceptedAtUtc = DateTime.UtcNow,
+                LgpdConsentVersion = "v1.0",
+                WaiverAcceptedAtUtc = DateTime.UtcNow
+            };
+
+            var invoice = new Invoice
+            {
+                Id = Guid.NewGuid(),
+                AcademyId = academy.Id,
+                StudentId = student.Id,
+                AmountCents = 15000,
+                DueDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+                Status = InvoiceStatus.Pending
+            };
+
+            var log = new NotificationLog
+            {
+                Id = Guid.NewGuid(),
+                AcademyId = academy.Id,
+                InvoiceId = invoice.Id,
+                RecipientPhone = "+5521944445555",
+                TriggerType = NotificationTriggerType.BeforeDue,
+                ExternalMessageId = externalMsgId,
+                Status = NotificationStatus.Read,
+                SentAtUtc = DateTime.UtcNow
+            };
+            logId = log.Id;
+
+            db.Students.Add(student);
+            db.Invoices.Add(invoice);
+            db.NotificationLogs.Add(log);
+            await db.SaveChangesAsync();
+        }
+
+        using var signedFactory = _factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("WhatsApp:AppSecret", appSecret));
+        using var client = signedFactory.CreateClient();
+
+        var deliveredPayload = new MetaWhatsAppWebhookPayload(
+            Object: "whatsapp_business_account",
+            Entry:
+            [
+                new MetaWhatsAppWebhookEntry(
+                    Id: "waba_hmac",
+                    Changes:
+                    [
+                        new MetaWhatsAppWebhookChange(
+                            Field: "messages",
+                            Value: new MetaWhatsAppWebhookValue(
+                                Statuses:
+                                [
+                                    new MetaWhatsAppStatusUpdate(
+                                        Id: externalMsgId,
+                                        Status: "delivered")
+                                ]))
+                    ])
+            ]);
+
+        var rawJson = JsonSerializer.Serialize(deliveredPayload);
+        var rawBytes = Encoding.UTF8.GetBytes(rawJson);
+
+        // 1. Missing signature -> 401 INVALID_WEBHOOK_SIGNATURE
+        var missingResp = await client.PostAsync(
+            "/api/webhooks/whatsapp",
+            new StringContent(rawJson, Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Unauthorized, missingResp.StatusCode);
+        var missingErr = await missingResp.Content.ReadFromJsonAsync<ApiError>();
+        Assert.NotNull(missingErr);
+        Assert.Equal("INVALID_WEBHOOK_SIGNATURE", missingErr.ErrorCode);
+
+        // 2. Invalid signature -> 401 INVALID_WEBHOOK_SIGNATURE
+        using var invalidReq = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/whatsapp")
+        {
+            Content = new StringContent(rawJson, Encoding.UTF8, "application/json")
+        };
+        invalidReq.Headers.Add("X-Hub-Signature-256", "sha256=deadbeef");
+        var invalidResp = await client.SendAsync(invalidReq);
+        Assert.Equal(HttpStatusCode.Unauthorized, invalidResp.StatusCode);
+        var invalidErr = await invalidResp.Content.ReadFromJsonAsync<ApiError>();
+        Assert.NotNull(invalidErr);
+        Assert.Equal("INVALID_WEBHOOK_SIGNATURE", invalidErr.ErrorCode);
+
+        // 3. Valid HMAC-SHA256 signature -> 200 OK, and Read does NOT regress to Delivered
+        var validSig = "sha256=" + Convert.ToHexStringLower(
+            HMACSHA256.HashData(Encoding.UTF8.GetBytes(appSecret), rawBytes));
+        using var validReq = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/whatsapp")
+        {
+            Content = new ByteArrayContent(rawBytes)
+        };
+        validReq.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        validReq.Headers.Add("X-Hub-Signature-256", validSig);
+
+        var validResp = await client.SendAsync(validReq);
+        Assert.Equal(HttpStatusCode.OK, validResp.StatusCode);
+
+        using var verifyScope = _factory.Services.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var dbLog = await verifyDb.NotificationLogs.IgnoreQueryFilters().SingleAsync(l => l.Id == logId);
+        Assert.Equal(NotificationStatus.Read, dbLog.Status);
+    }
+
+    [Fact]
+    public async Task ProcessDueNotifications_IsolatesPerInvoiceFault_AndContinuesToRemainingInvoices()
+    {
+        var (academy, _) = await SeedAcademyWithAdminAsync(
+            slug: "dojo-whatsapp-fault-isolation",
+            adminEmail: "admin@whatsappfault.test",
+            password: "AdminPassword!123");
+
+        var today = new DateOnly(2027, 2, 15);
+        var targetDueDate = today.AddDays(3);
+
+        Guid invoice1Id;
+        Guid invoice2Id;
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            db.BillingNotificationRules.Add(new BillingNotificationRule
+            {
+                Id = Guid.NewGuid(),
+                AcademyId = academy.Id,
+                TriggerType = NotificationTriggerType.BeforeDue,
+                DaysOffset = -3,
+                TemplateName = "cobranca_boleto_lembrete",
+                IsActive = true
+            });
+
+            var student1 = new Student
+            {
+                Id = Guid.NewGuid(),
+                AcademyId = academy.Id,
+                FullName = "Aluno Falha Um",
+                BirthDate = new DateOnly(1990, 1, 1),
+                Sex = Sex.M,
+                Phone = "+5521911110001",
+                Status = StudentStatus.Active,
+                PlanType = PlanType.Mensal,
+                PaymentMethod = PaymentMethodPreference.Pix,
+                LgpdConsentAcceptedAtUtc = DateTime.UtcNow,
+                LgpdConsentVersion = "v1.0",
+                WaiverAcceptedAtUtc = DateTime.UtcNow
+            };
+
+            var student2 = new Student
+            {
+                Id = Guid.NewGuid(),
+                AcademyId = academy.Id,
+                FullName = "Aluno Sucesso Dois",
+                BirthDate = new DateOnly(1991, 2, 2),
+                Sex = Sex.F,
+                Phone = "+5521922220002",
+                Status = StudentStatus.Active,
+                PlanType = PlanType.Mensal,
+                PaymentMethod = PaymentMethodPreference.Pix,
+                LgpdConsentAcceptedAtUtc = DateTime.UtcNow,
+                LgpdConsentVersion = "v1.0",
+                WaiverAcceptedAtUtc = DateTime.UtcNow
+            };
+
+            var invoice1 = new Invoice
+            {
+                Id = Guid.NewGuid(),
+                AcademyId = academy.Id,
+                StudentId = student1.Id,
+                AmountCents = 20000,
+                DueDate = targetDueDate,
+                Status = InvoiceStatus.Pending
+            };
+            invoice1Id = invoice1.Id;
+
+            var invoice2 = new Invoice
+            {
+                Id = Guid.NewGuid(),
+                AcademyId = academy.Id,
+                StudentId = student2.Id,
+                AmountCents = 20000,
+                DueDate = targetDueDate,
+                Status = InvoiceStatus.Pending
+            };
+            invoice2Id = invoice2.Id;
+
+            db.Students.AddRange(student1, student2);
+            db.Invoices.AddRange(invoice1, invoice2);
+            await db.SaveChangesAsync();
+        }
+
+        var throwingClient = new FailFirstWhatsAppClient();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var sp = scope.ServiceProvider;
+            var svc = new BillingNotificationService(
+                sp.GetRequiredService<INotificationRuleRepository>(),
+                sp.GetRequiredService<INotificationLogRepository>(),
+                sp.GetRequiredService<IInvoiceRepository>(),
+                throwingClient,
+                sp.GetRequiredService<ITenantContext>(),
+                sp.GetRequiredService<IUnitOfWork>());
+
+            var sentCount = await svc.ProcessDueNotificationsAsync(today);
+            Assert.Equal(1, sentCount);
+        }
+
+        Assert.Equal(2, throwingClient.AttemptCount);
+
+        using var verifyScope = _factory.Services.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var logs = await verifyDb.NotificationLogs
+            .IgnoreQueryFilters()
+            .Where(l => l.InvoiceId == invoice1Id || l.InvoiceId == invoice2Id)
+            .ToListAsync();
+
+        Assert.Equal(2, logs.Count);
+        Assert.Single(logs, l => l.Status == NotificationStatus.Failed && l.ErrorMessage!.Contains("Simulated Meta timeout"));
+        Assert.Single(logs, l => l.Status == NotificationStatus.Sent);
+    }
+
+    private sealed class FailFirstWhatsAppClient : IWhatsAppClient
+    {
+        public int AttemptCount { get; private set; }
+
+        public Task<WhatsAppSendResult> SendBillingTemplateAsync(
+            WhatsAppBillingMessage message,
+            CancellationToken ct = default)
+        {
+            AttemptCount++;
+            if (AttemptCount == 1)
+            {
+                throw new HttpRequestException("Simulated Meta timeout");
+            }
+
+            return Task.FromResult(new WhatsAppSendResult(
+                Success: true,
+                ExternalMessageId: $"wamid.ok.{Guid.NewGuid():N}",
+                ErrorMessage: null));
+        }
     }
 
     private sealed class StubHttpMessageHandler(

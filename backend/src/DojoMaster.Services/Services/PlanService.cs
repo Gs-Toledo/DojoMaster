@@ -27,6 +27,13 @@ public sealed class PlanService(
             return ServiceResult<PlanDto>.Forbidden();
         }
 
+        if (request is null)
+        {
+            return ServiceResult<PlanDto>.BadRequest(
+                "INVALID_REQUEST",
+                "Dados do plano inválidos.");
+        }
+
         var trimmedName = request.Name?.Trim();
         var finePercent = request.FinePercent ?? 2.0m;
         var interestPercentMonth = request.InterestPercentMonth ?? 1.0m;
@@ -35,8 +42,8 @@ public sealed class PlanService(
             || trimmedName.Length > 150
             || !Enum.IsDefined(request.PlanType)
             || request.AmountCents < 0
-            || finePercent < 0
-            || interestPercentMonth < 0)
+            || finePercent is < 0 or > 100
+            || interestPercentMonth is < 0 or > 100)
         {
             return ServiceResult<PlanDto>.BadRequest(
                 "INVALID_REQUEST",
@@ -83,14 +90,21 @@ public sealed class PlanService(
             return ServiceResult<PlanDto>.Forbidden();
         }
 
+        if (request is null)
+        {
+            return ServiceResult<PlanDto>.BadRequest(
+                "INVALID_REQUEST",
+                "Dados do plano inválidos.");
+        }
+
         var trimmedName = request.Name?.Trim();
 
         if (string.IsNullOrWhiteSpace(trimmedName)
             || trimmedName.Length > 150
             || !Enum.IsDefined(request.PlanType)
             || request.AmountCents < 0
-            || request.FinePercent < 0
-            || request.InterestPercentMonth < 0)
+            || request.FinePercent is < 0 or > 100
+            || request.InterestPercentMonth is < 0 or > 100)
         {
             return ServiceResult<PlanDto>.BadRequest(
                 "INVALID_REQUEST",

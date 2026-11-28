@@ -697,6 +697,210 @@ public sealed class WebhooksAndFinancialViewsTests : IClassFixture<ApiTestFactor
         }
     }
 
+    [Fact]
+    public async Task AsaasWebhook_PaymentDeleted_DoesNotOverwriteWaivedOrPaidInvoices()
+    {
+        var (academy, _) = await SeedAcademyWithAdminAsync(
+            slug: "dojo-webhook-non-destructive",
+            adminEmail: "admin@webhooknondestructive.test",
+            password: "AdminPassword!123");
+
+        var waivedChargeId = $"pay_waived_{Guid.NewGuid():N}";
+        var (_, waivedInvoice) = await SeedStudentWithInvoiceAsync(
+            academy.Id,
+            "Aluno Isento",
+            amountCents: 20000,
+            externalChargeId: waivedChargeId,
+            status: InvoiceStatus.Waived);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var dbWaived = await db.Invoices.IgnoreQueryFilters().SingleAsync(i => i.Id == waivedInvoice.Id);
+            dbWaived.CanceledReason = "Bolsa atleta";
+            await db.SaveChangesAsync();
+        }
+
+        var paidChargeId = $"pay_paid_{Guid.NewGuid():N}";
+        var (_, paidInvoice) = await SeedStudentWithInvoiceAsync(
+            academy.Id,
+            "Aluno Pago",
+            amountCents: 20000,
+            externalChargeId: paidChargeId,
+            status: InvoiceStatus.Paid);
+
+        using var client = _factory.CreateClient();
+
+        // Send PAYMENT_DELETED for Waived invoice -> must remain Waived with original reason
+        using var waivedReq = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/asaas")
+        {
+            Content = JsonContent.Create(new AsaasWebhookPayload(
+                Id: $"evt_del_waived_{Guid.NewGuid():N}",
+                Event: "PAYMENT_DELETED",
+                Payment: new AsaasWebhookPayment(waivedChargeId, 200m, null, "DELETED", null, null)))
+        };
+        waivedReq.Headers.Add("asaas-access-token", DevWebhookToken);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(waivedReq)).StatusCode);
+
+        // Send PAYMENT_DELETED for Paid invoice -> must remain Paid
+        using var paidReq = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/asaas")
+        {
+            Content = JsonContent.Create(new AsaasWebhookPayload(
+                Id: $"evt_del_paid_{Guid.NewGuid():N}",
+                Event: "PAYMENT_DELETED",
+                Payment: new AsaasWebhookPayment(paidChargeId, 200m, null, "DELETED", null, null)))
+        };
+        paidReq.Headers.Add("asaas-access-token", DevWebhookToken);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(paidReq)).StatusCode);
+
+        using var verifyScope = _factory.Services.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var verifyWaived = await verifyDb.Invoices.IgnoreQueryFilters().SingleAsync(i => i.Id == waivedInvoice.Id);
+        Assert.Equal(InvoiceStatus.Waived, verifyWaived.Status);
+        Assert.Equal("Bolsa atleta", verifyWaived.CanceledReason);
+
+        var verifyPaid = await verifyDb.Invoices.IgnoreQueryFilters().SingleAsync(i => i.Id == paidInvoice.Id);
+        Assert.Equal(InvoiceStatus.Paid, verifyPaid.Status);
+    }
+
+    [Fact]
+    public async Task TeacherGetStudentById_HidesPaidHistory_AndSubscriptionGuardsRejectInactiveAndMissingCardToken()
+    {
+        const string slug = "dojo-teacher-rbac-sub-guards";
+        var (academy, _) = await SeedAcademyWithAdminAsync(
+            slug: slug,
+            adminEmail: "admin@teacherrbac.test",
+            password: "AdminPassword!123");
+
+        using var adminClient = await CreateAuthenticatedClientAsync(
+            slug,
+            "admin@teacherrbac.test",
+            "AdminPassword!123");
+
+        var teacherResp = await adminClient.PostAsJsonAsync(
+            "/api/teachers",
+            new CreateTeacherRequest("Sensei RBAC", "teacher@teacherrbac.test", null, null, "Teacher!123", []));
+        Assert.Equal(HttpStatusCode.Created, teacherResp.StatusCode);
+        var teacher = await teacherResp.Content.ReadFromJsonAsync<TeacherDto>();
+        Assert.NotNull(teacher);
+
+        var planResp = await adminClient.PostAsJsonAsync(
+            "/api/plans",
+            new CreatePlanRequest("Plano Padrao", PlanType.Mensal, 25000, FinePercent: 2m, InterestPercentMonth: 1m));
+        Assert.Equal(HttpStatusCode.Created, planResp.StatusCode);
+        var plan = await planResp.Content.ReadFromJsonAsync<PlanDto>();
+        Assert.NotNull(plan);
+
+        var enrollResp = await adminClient.PostAsJsonAsync(
+            "/api/students",
+            new EnrollStudentRequest(
+                FullName: "Aluno RBAC",
+                Cpf: "55544433322",
+                BirthDate: new DateOnly(1995, 5, 5),
+                Sex: Sex.M,
+                AvatarUrl: null,
+                AddressJson: null,
+                Email: "alunorbac@teacherrbac.test",
+                Phone: "+5521977778888",
+                Password: "Student!123",
+                EnrollmentDate: DateOnly.FromDateTime(DateTime.UtcNow),
+                PlanType: PlanType.Mensal,
+                PaymentMethod: PaymentMethodPreference.Pix,
+                ModalityIds: null,
+                OtherModalityName: null,
+                TeacherIds: [teacher.Id],
+                Guardian: null,
+                Parq: new ParqInput(false, false, false, false, false, false, false, false, "RJ"),
+                LegacyPaperSigned: false,
+                WaiverAccepted: true,
+                WaiverStudentSignatureBase64: null,
+                WaiverGuardianSignatureBase64: null,
+                LgpdConsentAccepted: true,
+                LgpdConsentVersion: "v1.0"));
+        Assert.Equal(HttpStatusCode.Created, enrollResp.StatusCode);
+        var student = await enrollResp.Content.ReadFromJsonAsync<StudentDetailDto>();
+        Assert.NotNull(student);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            db.Invoices.AddRange(
+                new Invoice
+                {
+                    AcademyId = academy.Id,
+                    StudentId = student.Id,
+                    AmountCents = 25000,
+                    PaidAmountCents = 25000,
+                    DueDate = today.AddDays(-30),
+                    Status = InvoiceStatus.Paid,
+                    PaidAtUtc = DateTime.UtcNow.AddDays(-30)
+                },
+                new Invoice
+                {
+                    AcademyId = academy.Id,
+                    StudentId = student.Id,
+                    AmountCents = 25000,
+                    DueDate = today.AddDays(5),
+                    Status = InvoiceStatus.Pending
+                });
+            await db.SaveChangesAsync();
+        }
+
+        // 1. Teacher calling GET /api/students/{id} receives open invoices summary, NOT full paid history
+        using var teacherClient = await CreateAuthenticatedClientAsync(
+            slug,
+            "teacher@teacherrbac.test",
+            "Teacher!123");
+
+        var teacherGetResp = await teacherClient.GetAsync($"/api/students/{student.Id}");
+        Assert.Equal(HttpStatusCode.OK, teacherGetResp.StatusCode);
+        var teacherDto = await teacherGetResp.Content.ReadFromJsonAsync<StudentDetailDto>();
+        Assert.NotNull(teacherDto);
+        Assert.Null(teacherDto.Invoices);
+        Assert.NotNull(teacherDto.OpenInvoices);
+        Assert.Single(teacherDto.OpenInvoices);
+        Assert.Equal("Pending", teacherDto.OpenInvoices[0].Status);
+
+        // 2. SubscriptionService rejects CreditCardRecurring without CreditCardToken -> 400 INVALID_REQUEST
+        var missingCardResp = await adminClient.PostAsJsonAsync(
+            "/api/subscriptions",
+            new CreateSubscriptionRequest(
+                StudentId: student.Id,
+                PlanId: plan.Id,
+                PaymentMethod: PaymentMethodPreference.CreditCardRecurring,
+                DiscountCents: 0,
+                DueDay: 10,
+                FirstDueDate: null,
+                CreditCardToken: "   "));
+        Assert.Equal(HttpStatusCode.BadRequest, missingCardResp.StatusCode);
+        var missingCardErr = await missingCardResp.Content.ReadFromJsonAsync<ApiError>();
+        Assert.NotNull(missingCardErr);
+        Assert.Equal("INVALID_REQUEST", missingCardErr.ErrorCode);
+
+        // 3. SubscriptionService rejects Inactive student -> 409 STUDENT_NOT_ACTIVE
+        var inactivateResp = await adminClient.PatchAsJsonAsync(
+            $"/api/students/{student.Id}/status",
+            new UpdateStudentStatusRequest("Inactive"));
+        Assert.Equal(HttpStatusCode.OK, inactivateResp.StatusCode);
+
+        var inactiveSubResp = await adminClient.PostAsJsonAsync(
+            "/api/subscriptions",
+            new CreateSubscriptionRequest(
+                StudentId: student.Id,
+                PlanId: plan.Id,
+                PaymentMethod: PaymentMethodPreference.Pix,
+                DiscountCents: 0,
+                DueDay: 10,
+                FirstDueDate: null,
+                CreditCardToken: null));
+        Assert.Equal(HttpStatusCode.Conflict, inactiveSubResp.StatusCode);
+        var inactiveSubErr = await inactiveSubResp.Content.ReadFromJsonAsync<ApiError>();
+        Assert.NotNull(inactiveSubErr);
+        Assert.Equal("STUDENT_NOT_ACTIVE", inactiveSubErr.ErrorCode);
+    }
+
     private static HttpResponseMessage JsonResponse(string json) =>
         new(HttpStatusCode.OK)
         {

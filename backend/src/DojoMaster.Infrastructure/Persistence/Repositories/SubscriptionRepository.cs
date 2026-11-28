@@ -45,5 +45,15 @@ public sealed class SubscriptionRepository(AppDbContext db) : ISubscriptionRepos
                 && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Paused))
             .ToListAsync(ct);
 
+    public Task<List<Subscription>> ListActiveOrPausedByStudentIdIgnoreFiltersAsync(
+        Guid studentId,
+        CancellationToken ct = default) =>
+        db.Subscriptions
+            .IgnoreQueryFilters()
+            .Where(s =>
+                s.StudentId == studentId
+                && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Paused))
+            .ToListAsync(ct);
+
     public void Add(Subscription subscription) => db.Subscriptions.Add(subscription);
 }

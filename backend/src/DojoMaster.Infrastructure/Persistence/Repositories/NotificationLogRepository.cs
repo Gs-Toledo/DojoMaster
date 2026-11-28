@@ -51,4 +51,16 @@ public sealed class NotificationLogRepository(AppDbContext db) : INotificationLo
         db.NotificationLogs.Add(log);
         return Task.CompletedTask;
     }
+
+    public Task<int> RedactRecipientPhoneByStudentIdIgnoreFiltersAsync(
+        Guid studentId,
+        CancellationToken ct = default) =>
+        db.NotificationLogs
+            .IgnoreQueryFilters()
+            .Where(l => db.Invoices
+                .IgnoreQueryFilters()
+                .Any(i => i.Id == l.InvoiceId && i.StudentId == studentId))
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(l => l.RecipientPhone, "[ANONIMIZADO]"),
+                ct);
 }
