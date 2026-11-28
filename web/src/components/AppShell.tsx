@@ -14,6 +14,7 @@ import PersonIcon from '@mui/icons-material/Person';
 import PrivacyTipIcon from '@mui/icons-material/PrivacyTip';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import SchoolIcon from '@mui/icons-material/School';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import SportsMartialArtsIcon from '@mui/icons-material/SportsMartialArts';
 import AppBar from '@mui/material/AppBar';
 import Avatar from '@mui/material/Avatar';
@@ -59,6 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           { labelKey: 'nav.adminTeachers', href: '/admin/teachers', icon: <SchoolIcon /> },
           { labelKey: 'nav.adminModalities', href: '/admin/modalities', icon: <FitnessCenterIcon /> },
           { labelKey: 'nav.adminBilling', href: '/admin/billing', icon: <AccountBalanceWalletIcon /> },
+          { labelKey: 'nav.adminWhatsapp', href: '/admin/whatsapp', icon: <WhatsAppIcon /> },
           { labelKey: 'nav.adminBranding', href: '/admin/branding', icon: <PaletteIcon /> },
         ];
       case 'Teacher':
