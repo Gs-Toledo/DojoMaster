@@ -1,0 +1,143 @@
+{
+  "common": {
+    "appName": "DojoMaster",
+    "loading": "Carregando...",
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "close": "Fechar",
+    "confirm": "Confirmar",
+    "edit": "Editar",
+    "delete": "Excluir",
+    "search": "Buscar",
+    "retry": "Tentar novamente",
+    "back": "Voltar",
+    "next": "Avançar",
+    "submit": "Enviar",
+    "yes": "Sim",
+    "no": "Não",
+    "logout": "Sair",
+    "login": "Entrar",
+    "menu": "Menu",
+    "status": {
+      "active": "Ativo",
+      "paused": "Pausado",
+      "inactive": "Inativo",
+      "anonymized": "Anonimizado"
+    },
+    "roles": {
+      "Admin": "Administrador",
+      "Teacher": "Professor",
+      "Member": "Aluno / Responsável"
+    }
+  },
+  "nav": {
+    "adminDashboard": "Dashboard",
+    "adminStudents": "Alunos",
+    "adminTeachers": "Professores",
+    "adminModalities": "Modalidades",
+    "adminBilling": "Financeiro",
+    "adminBranding": "Identidade Visual",
+    "teacherStudents": "Meus Alunos",
+    "portalHome": "Meu Portal",
+    "portalInvoices": "Faturas",
+    "portalLgpd": "Privacidade (LGPD)",
+    "publicEnrollment": "Nova Matrícula"
+  },
+  "auth": {
+    "title": "Acesse sua academia",
+    "subtitle": "Informe o identificador da academia e suas credenciais.",
+    "academySlugLabel": "Código da Academia (slug)",
+    "academySlugPlaceholder": "ex: academia-bushido",
+    "identifierLabel": "E-mail ou CPF",
+    "identifierPlaceholder": "seu@email.com ou 000.000.000-00",
+    "passwordLabel": "Senha",
+    "submit": "Entrar",
+    "submitting": "Entrando...",
+    "loadBranding": "Carregar academia",
+    "academyNotFound": "Academia não encontrada para este código.",
+    "requiredFields": "Preencha todos os campos obrigatórios.",
+    "sessionExpired": "Sua sessão expirou. Faça login novamente."
+  },
+  "errors": {
+    "FORBIDDEN": "Você não tem permissão para acessar este recurso.",
+    "INVALID_CREDENTIALS": "E-mail/CPF ou senha inválidos.",
+    "INVALID_REFRESH_TOKEN": "Sua sessão expirou. Faça login novamente.",
+    "ACADEMY_NOT_FOUND": "Academia não encontrada.",
+    "ACCOUNT_CONFLICT": "Já existe uma conta cadastrada com estes dados.",
+    "EMAIL_ALREADY_EXISTS": "Este e-mail já está em uso nesta academia.",
+    "CPF_ALREADY_EXISTS": "Este CPF já está cadastrado nesta academia.",
+    "DUPLICATE_CPF": "Este CPF já está cadastrado nesta academia.",
+    "MINOR_GUARDIAN_REQUIRED": "Alunos menores de 18 anos precisam de um responsável legal cadastrado.",
+    "WAIVER_ACCEPTANCE_REQUIRED": "É obrigatório aceitar o termo de responsabilidade.",
+    "LGPD_CONSENT_REQUIRED": "É obrigatório aceitar o termo de consentimento LGPD.",
+    "LEGACY_PAPER_NOT_ALLOWED_PUBLIC": "Matrícula em papel não é permitida pelo formulário público.",
+    "INVALID_SIGNATURE": "Assinatura digital inválida. Assine novamente.",
+    "INVALID_REQUEST": "Dados inválidos. Verifique os campos preenchidos.",
+    "INVALID_STATUS": "Status informado é inválido.",
+    "INVALID_MODALITY": "Uma ou mais modalidades selecionadas são inválidas.",
+    "INVALID_MODALITY_NAME": "Informe um nome válido para a modalidade.",
+    "MODALITY_ALREADY_EXISTS": "Já existe uma modalidade com este nome.",
+    "INVALID_TEACHER": "Um ou mais professores selecionados são inválidos.",
+    "TEACHER_NOT_FOUND": "Professor não encontrado.",
+    "STUDENT_NOT_FOUND": "Aluno não encontrado.",
+    "STUDENT_NOT_ACTIVE": "O aluno precisa estar ativo para realizar esta operação.",
+    "COMORBIDITY_NOT_FOUND": "Alerta de saúde não encontrado.",
+    "INVALID_MEDICAL_CERTIFICATE": "Arquivo de atestado médico inválido.",
+    "INVALID_REVIEW_STATUS": "Decisão de revisão de atestado inválida.",
+    "PLAN_NOT_FOUND": "Plano não encontrado.",
+    "INVOICE_NOT_FOUND": "Fatura não encontrada.",
+    "INVALID_INVOICE_STATUS": "Esta fatura não pode ser alterada no status atual.",
+    "INVOICE_NOT_ELIGIBLE": "Fatura não elegível para envio de cobrança.",
+    "RECIPIENT_PHONE_MISSING": "Telefone WhatsApp do destinatário não cadastrado.",
+    "ACTIVE_ENROLLMENT_DELETE_BLOCKED": "Não é possível solicitar exclusão enquanto a matrícula estiver ativa.",
+    "ALREADY_ANONYMIZED": "Os dados deste aluno já foram anonimizados.",
+    "NETWORK_ERROR": "Não foi possível conectar ao servidor. Verifique sua conexão.",
+    "UNKNOWN_ERROR": "Ocorreu um erro inesperado. Tente novamente."
+  },
+  "enrollment": {
+    "title": "Matrícula Online",
+    "stepPersonal": "Dados Pessoais",
+    "stepGuardian": "Responsável Legal",
+    "stepModalities": "Modalidades e Plano",
+    "stepParq": "Questionário PAR-Q",
+    "stepSignature": "Termos e Assinatura",
+    "successTitle": "Matrícula realizada com sucesso!"
+  },
+  "portal": {
+    "title": "Portal do Aluno",
+    "profileSwitcher": "Selecionar perfil",
+    "medicalCertificate": "Atestado Médico",
+    "invoices": "Minhas Faturas",
+    "upToDate": "Em dia",
+    "overdue": "Em atraso"
+  },
+  "teacher": {
+    "title": "Meus Alunos",
+    "comorbidityAlert": "Atenção de Saúde",
+    "pendingMedicalCert": "Atestado Pendente"
+  },
+  "admin": {
+    "title": "Painel Administrativo",
+    "financialSummary": "Resumo Financeiro",
+    "studentsSummary": "Resumo de Alunos",
+    "brandingTitle": "Identidade Visual (White-Label)"
+  },
+  "lgpd": {
+    "title": "Privacidade e LGPD",
+    "exportData": "Exportar meus dados (JSON)",
+    "requestDeletion": "Solicitar exclusão / anonimização",
+    "anonymizedNotice": "Dados anonimizados conforme LGPD."
+  },
+  "avatar": {
+    "kidsMale": "Avatar infantil masculino",
+    "kidsFemale": "Avatar infantil feminino",
+    "juvenilMale": "Avatar juvenil masculino",
+    "juvenilFemale": "Avatar juvenil feminino",
+    "adultMale": "Avatar adulto masculino",
+    "adultFemale": "Avatar adulto feminino",
+    "masterMale": "Avatar master masculino",
+    "masterFemale": "Avatar master feminino",
+    "anonymized": "Avatar de usuário anonimizado",
+    "default": "Avatar do aluno"
+  }
+}
