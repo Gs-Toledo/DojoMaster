@@ -93,5 +93,40 @@ public sealed class InvoiceRepository(AppDbContext db) : IInvoiceRepository
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(i => i.ExternalChargeId == externalChargeId, ct);
 
+    public Task<List<Invoice>> ListByDueDateRangeNoTrackingAsync(
+        DateOnly fromInclusive,
+        DateOnly toInclusive,
+        CancellationToken ct = default) =>
+        db.Invoices
+            .AsNoTracking()
+            .Where(i => i.DueDate >= fromInclusive && i.DueDate <= toInclusive)
+            .ToListAsync(ct);
+
+    public Task<List<Invoice>> ListWithStudentByStatusNoTrackingAsync(
+        InvoiceStatus status,
+        CancellationToken ct = default) =>
+        db.Invoices
+            .AsNoTracking()
+            .Include(i => i.Student)
+            .Where(i => i.Status == status)
+            .OrderBy(i => i.DueDate)
+            .ThenBy(i => i.Id)
+            .ToListAsync(ct);
+
+    public Task<List<Invoice>> ListPendingWithStudentByDueDateRangeNoTrackingAsync(
+        DateOnly fromInclusive,
+        DateOnly toInclusive,
+        CancellationToken ct = default) =>
+        db.Invoices
+            .AsNoTracking()
+            .Include(i => i.Student)
+            .Where(i =>
+                i.Status == InvoiceStatus.Pending
+                && i.DueDate >= fromInclusive
+                && i.DueDate <= toInclusive)
+            .OrderBy(i => i.DueDate)
+            .ThenBy(i => i.Id)
+            .ToListAsync(ct);
+
     public void Add(Invoice invoice) => db.Invoices.Add(invoice);
 }

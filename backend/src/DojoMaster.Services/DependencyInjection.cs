@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<IInvoiceService, InvoiceService>();
         services.AddScoped<IPaymentWebhookService, PaymentWebhookService>();
         services.AddScoped<IBillingNotificationService, BillingNotificationService>();
+        services.AddScoped<IDashboardService, DashboardService>();
 
         return services;
     }
