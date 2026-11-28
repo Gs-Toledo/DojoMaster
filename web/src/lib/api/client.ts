@@ -275,6 +275,52 @@ export class ApiClient {
   ): Promise<T> {
     return this.request<T>(path, { ...options, method: 'DELETE' });
   }
+
+  public async getBlob(
+    path: string,
+    options: Omit<RequestOptions, 'method' | 'body'> = {},
+    hasRetried = false
+  ): Promise<Blob> {
+    const { authenticated = true, headers: extraHeaders, ...rest } = options;
+
+    const headers = new Headers(extraHeaders);
+    if (authenticated) {
+      const token = this.tokenStorage.getAccessToken();
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+    }
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(this.buildUrl(path), {
+        ...rest,
+        method: 'GET',
+        headers,
+      });
+    } catch {
+      throw new ApiClientError(0, 'NETWORK_ERROR', 'Network error');
+    }
+
+    if (
+      response.status === 401 &&
+      authenticated &&
+      !hasRetried &&
+      !path.includes('/api/auth/refresh') &&
+      !path.includes('/api/auth/login')
+    ) {
+      const refreshed = await this.refreshAccessTokenSingleFlight();
+      if (refreshed?.accessToken) {
+        return this.getBlob(path, options, true);
+      }
+    }
+
+    if (!response.ok) {
+      throw await this.parseError(response);
+    }
+
+    return response.blob();
+  }
 }
 
 export const apiClient = new ApiClient();

@@ -68,8 +68,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       case 'Member':
         return [
           { labelKey: 'nav.portalHome', href: '/portal', icon: <PersonIcon /> },
-          { labelKey: 'nav.portalInvoices', href: '/portal/invoices', icon: <ReceiptLongIcon /> },
-          { labelKey: 'nav.portalLgpd', href: '/portal/lgpd', icon: <PrivacyTipIcon /> },
+          { labelKey: 'nav.portalInvoices', href: '/portal?tab=financial', icon: <ReceiptLongIcon /> },
+          { labelKey: 'nav.portalLgpd', href: '/portal?tab=lgpd', icon: <PrivacyTipIcon /> },
         ];
       default:
         return [];

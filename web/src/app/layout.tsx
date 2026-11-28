@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter';
 import { AuthProvider } from '@/lib/auth/AuthContext';
 import { I18nProvider } from '@/lib/i18n';
+import { QueryProvider } from '@/lib/query/QueryProvider';
 import { TenantThemeProvider } from '@/lib/theme/TenantThemeProvider';
 
 export const metadata: Metadata = {
@@ -19,11 +20,13 @@ export default function RootLayout({
     <html lang="pt-BR">
       <body>
         <AppRouterCacheProvider>
-          <I18nProvider>
-            <TenantThemeProvider>
-              <AuthProvider>{children}</AuthProvider>
-            </TenantThemeProvider>
-          </I18nProvider>
+          <QueryProvider>
+            <I18nProvider>
+              <TenantThemeProvider>
+                <AuthProvider>{children}</AuthProvider>
+              </TenantThemeProvider>
+            </I18nProvider>
+          </QueryProvider>
         </AppRouterCacheProvider>
       </body>
     </html>

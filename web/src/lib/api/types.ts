@@ -174,6 +174,14 @@ export interface StudentModalitySummaryDto {
 export interface StudentTeacherSummaryDto {
   id: string;
   fullName: string;
+  email?: string | null;
+  phoneWhatsapp?: string | null;
+  modalities?: StudentModalitySummaryDto[] | null;
+}
+
+export interface UploadMedicalCertificateRequest {
+  fileBase64: string;
+  contentType: string;
 }
 
 export interface InvoiceDto {
