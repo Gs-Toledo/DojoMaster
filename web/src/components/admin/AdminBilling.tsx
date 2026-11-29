@@ -31,6 +31,7 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   formatBrlFromCents,
   formatPtBrDate,
@@ -85,11 +86,12 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
   const [subDiscountReais, setSubDiscountReais] = useState('0');
   const [subDueDay, setSubDueDay] = useState('10');
 
-  // Manual Pay & Waive dialogs
+  // Manual Pay, Waive & WhatsApp Resend dialogs
   const [payInvoice, setPayInvoice] = useState<InvoiceDto | null>(null);
   const [manualPayMethod, setManualPayMethod] = useState('Cash');
   const [waiveInvoice, setWaiveInvoice] = useState<InvoiceDto | null>(null);
   const [waiveReason, setWaiveReason] = useState('');
+  const [resendInvoiceId, setResendInvoiceId] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
   const { data: plans = [], isLoading: loadingPlans } = useQuery<PlanDto[]>({
@@ -245,12 +247,21 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
     }
   };
 
-  const handleResendWhatsapp = async (invoiceId: string) => {
+  const handleResendWhatsapp = (invoiceId: string) => {
+    setResendInvoiceId(invoiceId);
+  };
+
+  const handleConfirmResendWhatsapp = async () => {
+    if (!resendInvoiceId) return;
+    setIsBusy(true);
     try {
-      await apiClient.post(`/api/invoices/${invoiceId}/resend-whatsapp`);
+      await apiClient.post(`/api/invoices/${resendInvoiceId}/resend-whatsapp`);
+      setResendInvoiceId(null);
       notify(t('admin.billing.whatsappResent'));
     } catch (err) {
       handleError(err);
+    } finally {
+      setIsBusy(false);
     }
   };
 
@@ -651,7 +662,13 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
           <Button onClick={() => setPayInvoice(null)} disabled={isBusy}>
             {t('common.cancel')}
           </Button>
-          <Button variant="contained" color="success" onClick={handleConfirmManualPay} disabled={isBusy}>
+          <Button
+            variant="contained"
+            color="success"
+            onClick={handleConfirmManualPay}
+            disabled={isBusy}
+            startIcon={isBusy ? <CircularProgress size={16} color="inherit" /> : undefined}
+          >
             {t('common.confirm')}
           </Button>
         </DialogActions>
@@ -677,11 +694,22 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
             variant="contained"
             onClick={handleConfirmWaive}
             disabled={isBusy || !waiveReason.trim()}
+            startIcon={isBusy ? <CircularProgress size={16} color="inherit" /> : undefined}
           >
             {t('common.confirm')}
           </Button>
         </DialogActions>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(resendInvoiceId)}
+        title="Reenviar cobrança via WhatsApp?"
+        description="Uma nova mensagem de cobrança será enviada para o WhatsApp cadastrado do aluno ou responsável."
+        confirmLabel="Confirmar"
+        isLoading={isBusy}
+        onCancel={() => setResendInvoiceId(null)}
+        onConfirm={handleConfirmResendWhatsapp}
+      />
 
       <Snackbar
         open={snackbar.open}

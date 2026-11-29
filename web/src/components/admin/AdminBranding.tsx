@@ -1,18 +1,21 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import SaveIcon from '@mui/icons-material/Save';
 import {
   Alert,
   Box,
   Button,
+  CircularProgress,
   Grid,
+  InputAdornment,
   Paper,
   Snackbar,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
-import SaveIcon from '@mui/icons-material/Save';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, ApiClientError } from '@/lib/api/client';
 import type { AcademyBrandingDto, UpdateBrandingRequest } from '@/lib/api/types';
 import { useI18n } from '@/lib/i18n';
@@ -21,6 +24,13 @@ import {
   DEFAULT_SECONDARY_COLOR,
   useTenantTheme,
 } from '@/lib/theme/TenantThemeProvider';
+
+const HEX6_REGEX = /^#[0-9a-fA-F]{6}$/;
+
+function toPickerHex(color: string, fallback: string): string {
+  const trimmed = color.trim();
+  return HEX6_REGEX.test(trimmed) ? trimmed : fallback;
+}
 
 export function AdminBranding() {
   const { t, translateApiError } = useI18n();
@@ -38,6 +48,7 @@ export function AdminBranding() {
   const [secondaryColor, setSecondaryColor] = useState(
     branding?.secondaryColor ?? DEFAULT_SECONDARY_COLOR
   );
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [snackbar, setSnackbar] = useState<{
     open: boolean;
@@ -57,8 +68,13 @@ export function AdminBranding() {
     setSecondaryColor(branding.secondaryColor ?? DEFAULT_SECONDARY_COLOR);
   }, [branding]);
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleRequestSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setConfirmOpen(true);
+  };
+
+  const handleConfirmSave = async () => {
+    setConfirmOpen(false);
     setIsSaving(true);
     try {
       const payload: UpdateBrandingRequest = {
@@ -88,6 +104,9 @@ export function AdminBranding() {
     }
   };
 
+  const pickerPrimary = toPickerHex(primaryColor, DEFAULT_PRIMARY_COLOR);
+  const pickerSecondary = toPickerHex(secondaryColor, DEFAULT_SECONDARY_COLOR);
+
   return (
     <Box sx={{ maxWidth: 900, mx: 'auto' }}>
       <Stack spacing={0.5} sx={{ mb: 3 }}>
@@ -98,7 +117,7 @@ export function AdminBranding() {
       </Stack>
 
       <Paper variant="outlined" sx={{ p: 3 }}>
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleRequestSubmit}>
           <Grid container spacing={2.5}>
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField
@@ -122,6 +141,32 @@ export function AdminBranding() {
                 value={primaryColor}
                 onChange={(e) => setPrimaryColor(e.target.value)}
                 fullWidth
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Box
+                          component="input"
+                          type="color"
+                          aria-label="Paleta primária"
+                          value={pickerPrimary}
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                            setPrimaryColor(e.target.value.toUpperCase())
+                          }
+                          sx={{
+                            width: 32,
+                            height: 32,
+                            p: 0,
+                            border: 'none',
+                            borderRadius: 1,
+                            bgcolor: 'transparent',
+                            cursor: 'pointer',
+                          }}
+                        />
+                      </InputAdornment>
+                    ),
+                  },
+                }}
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
@@ -130,7 +175,86 @@ export function AdminBranding() {
                 value={secondaryColor}
                 onChange={(e) => setSecondaryColor(e.target.value)}
                 fullWidth
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Box
+                          component="input"
+                          type="color"
+                          aria-label="Paleta secundária"
+                          value={pickerSecondary}
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                            setSecondaryColor(e.target.value.toUpperCase())
+                          }
+                          sx={{
+                            width: 32,
+                            height: 32,
+                            p: 0,
+                            border: 'none',
+                            borderRadius: 1,
+                            bgcolor: 'transparent',
+                            cursor: 'pointer',
+                          }}
+                        />
+                      </InputAdornment>
+                    ),
+                  },
+                }}
               />
+            </Grid>
+            <Grid size={{ xs: 12 }}>
+              <Paper
+                variant="outlined"
+                sx={{
+                  p: 2,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 2,
+                  borderLeft: 6,
+                  borderLeftColor: pickerPrimary,
+                }}
+              >
+                <Box>
+                  <Typography variant="subtitle2" fontWeight={700}>
+                    Prévia da identidade visual
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {name.trim() || 'Sua Academia'} — Primária {pickerPrimary} / Secundária{' '}
+                    {pickerSecondary}
+                  </Typography>
+                </Box>
+                <Stack direction="row" spacing={1}>
+                  <Box
+                    sx={{
+                      px: 2,
+                      py: 0.75,
+                      borderRadius: 1.5,
+                      bgcolor: pickerPrimary,
+                      color: '#FFFFFF',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    Primária
+                  </Box>
+                  <Box
+                    sx={{
+                      px: 2,
+                      py: 0.75,
+                      borderRadius: 1.5,
+                      bgcolor: pickerSecondary,
+                      color: '#FFFFFF',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    Secundária
+                  </Box>
+                </Stack>
+              </Paper>
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField
@@ -168,7 +292,9 @@ export function AdminBranding() {
               <Button
                 type="submit"
                 variant="contained"
-                startIcon={<SaveIcon />}
+                startIcon={
+                  isSaving ? <CircularProgress size={18} color="inherit" /> : <SaveIcon />
+                }
                 disabled={isSaving}
               >
                 {isSaving ? t('admin.branding.saving') : t('admin.branding.saveButton')}
@@ -177,6 +303,16 @@ export function AdminBranding() {
           </Grid>
         </form>
       </Paper>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Salvar identidade visual?"
+        description="As cores, nome e imagens serão atualizados para todos os usuários da academia e no PDF oficial."
+        confirmLabel="Confirmar"
+        isLoading={isSaving}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={handleConfirmSave}
+      />
 
       <Snackbar
         open={snackbar.open}

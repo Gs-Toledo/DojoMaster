@@ -7,6 +7,14 @@ namespace DojoMaster.Api.Controllers;
 
 public sealed class AcademiesController(IAcademyService academyService) : ApiControllerBase
 {
+    [HttpGet("/api/public/academies")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ListPublicAcademies(CancellationToken cancellationToken)
+    {
+        var result = await academyService.ListPublicAcademiesAsync(cancellationToken);
+        return FromResult(result);
+    }
+
     [HttpGet("/api/public/academies/{slug}/branding")]
     [AllowAnonymous]
     public async Task<IActionResult> GetPublicBranding(string slug, CancellationToken cancellationToken)

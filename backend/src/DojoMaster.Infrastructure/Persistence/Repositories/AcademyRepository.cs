@@ -6,6 +6,13 @@ namespace DojoMaster.Infrastructure.Persistence.Repositories;
 
 public sealed class AcademyRepository(AppDbContext db) : IAcademyRepository
 {
+    public Task<List<Academy>> ListAllIgnoreFiltersNoTrackingAsync(CancellationToken ct = default) =>
+        db.Academies
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .OrderBy(a => a.Name)
+            .ToListAsync(ct);
+
     public Task<Academy?> GetBySlugIgnoreFiltersNoTrackingAsync(string normalizedSlug, CancellationToken ct = default) =>
         db.Academies
             .IgnoreQueryFilters()

@@ -7,7 +7,6 @@ import {
   Button,
   Checkbox,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -32,6 +31,7 @@ import {
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StudentAvatar } from '@/components/StudentAvatar';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import {
   normalizeMedicalCertStatus,
   normalizeStudentStatus,
@@ -158,7 +158,7 @@ export function AdminStudents() {
       </Typography>
 
       {isLoading ? (
-        <CircularProgress />
+        <PageSkeleton />
       ) : students.length === 0 ? (
         <Alert severity="info">{t('admin.students.empty')}</Alert>
       ) : (

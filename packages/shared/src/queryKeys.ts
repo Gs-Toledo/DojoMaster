@@ -1,4 +1,5 @@
 export const queryKeys = {
+  publicAcademies: ['publicAcademies'] as const,
   branding: (slug: string) => ['branding', slug] as const,
   publicModalities: (slug: string) => ['publicModalities', slug] as const,
   meProfiles: ['meProfiles'] as const,

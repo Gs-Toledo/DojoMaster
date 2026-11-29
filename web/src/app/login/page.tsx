@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import SportsMartialArtsIcon from '@mui/icons-material/SportsMartialArts';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import Alert from '@mui/material/Alert';
+import Autocomplete from '@mui/material/Autocomplete';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -18,42 +19,85 @@ import InputAdornment from '@mui/material/InputAdornment';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { ApiClientError } from '@/lib/api/client';
+import { useQuery } from '@tanstack/react-query';
+import { sanitizeEmailOrIdentifier, sanitizePassword } from '@dojomaster/shared/sanitizers';
+import { apiClient, ApiClientError } from '@/lib/api/client';
+import type { AcademyBrandingDto } from '@/lib/api/types';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useI18n } from '@/lib/i18n';
+import { queryKeys } from '@/lib/query/queryKeys';
 import { useTenantTheme } from '@/lib/theme/TenantThemeProvider';
 
 export default function LoginPage() {
   const router = useRouter();
   const { login, academySlug: savedSlug, getRoleHomePath } = useAuth();
-  const { branding, loadBrandingBySlug, isLoadingBranding } = useTenantTheme();
+  const { branding, setBranding } = useTenantTheme();
   const { t, translateApiError } = useI18n();
 
-  const [academySlug, setAcademySlug] = useState(savedSlug ?? '');
+  const [selectedAcademy, setSelectedAcademy] = useState<AcademyBrandingDto | null>(null);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleSlugBlur = async () => {
-    if (academySlug.trim().length >= 2) {
-      await loadBrandingBySlug(academySlug);
+  const academiesQuery = useQuery({
+    queryKey: queryKeys.publicAcademies,
+    queryFn: () =>
+      apiClient.get<AcademyBrandingDto[]>('/api/public/academies', { authenticated: false }),
+  });
+
+  const academies = academiesQuery.data ?? [];
+
+  useEffect(() => {
+    if (selectedAcademy || academies.length === 0) {
+      return;
     }
+
+    const match = savedSlug
+      ? academies.find((item) => item.slug === savedSlug)
+      : academies.length === 1
+        ? academies[0]
+        : undefined;
+
+    if (match) {
+      setSelectedAcademy(match);
+      setBranding(match);
+    }
+  }, [academies, savedSlug, selectedAcademy, setBranding]);
+
+  const handleAcademyChange = (_event: React.SyntheticEvent, value: AcademyBrandingDto | null) => {
+    setSelectedAcademy(value);
+    if (value) {
+      setBranding(value);
+    }
+  };
+
+  const handleIdentifierBlur = () => {
+    setIdentifier((prev) => sanitizeEmailOrIdentifier(prev));
+  };
+
+  const handlePasswordBlur = () => {
+    setPassword((prev) => sanitizePassword(prev));
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage(null);
 
-    if (!academySlug.trim() || !identifier.trim() || !password) {
+    const cleanedIdentifier = sanitizeEmailOrIdentifier(identifier);
+    const cleanedPassword = sanitizePassword(password);
+    setIdentifier(cleanedIdentifier);
+    setPassword(cleanedPassword);
+
+    if (!selectedAcademy?.slug || !cleanedIdentifier || !cleanedPassword) {
       setErrorMessage(t('auth.requiredFields'));
       return;
     }
 
     setSubmitting(true);
     try {
-      const user = await login(academySlug, identifier, password);
+      const user = await login(selectedAcademy.slug, cleanedIdentifier, cleanedPassword);
       router.replace(getRoleHomePath(user.role));
     } catch (error) {
       if (error instanceof ApiClientError) {
@@ -66,7 +110,8 @@ export default function LoginPage() {
     }
   };
 
-  const academyTitle = branding?.name || t('common.appName');
+  const activeBranding = selectedAcademy ?? branding;
+  const academyTitle = activeBranding?.name || t('common.appName');
 
   return (
     <Box
@@ -83,9 +128,9 @@ export default function LoginPage() {
         <Card elevation={3}>
           <CardContent sx={{ p: 4 }}>
             <Stack spacing={2.5} alignItems="center" sx={{ mb: 3 }}>
-              {branding?.logoUrl ? (
+              {activeBranding?.logoUrl ? (
                 <Avatar
-                  src={branding.logoUrl}
+                  src={activeBranding.logoUrl}
                   alt={academyTitle}
                   sx={{ width: 64, height: 64 }}
                 />
@@ -99,7 +144,7 @@ export default function LoginPage() {
                   {academyTitle}
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {branding?.addressDisplay || t('auth.subtitle')}
+                  {activeBranding?.addressDisplay || t('auth.subtitle')}
                 </Typography>
               </Box>
             </Stack>
@@ -112,24 +157,61 @@ export default function LoginPage() {
 
             <Box component="form" onSubmit={handleSubmit} noValidate>
               <Stack spacing={2}>
-                <TextField
-                  label={t('auth.academySlugLabel')}
-                  placeholder={t('auth.academySlugPlaceholder')}
-                  value={academySlug}
-                  onChange={(e) => setAcademySlug(e.target.value)}
-                  onBlur={handleSlugBlur}
-                  required
-                  fullWidth
-                  autoComplete="organization"
-                  slotProps={{
-                    input: {
-                      endAdornment: isLoadingBranding ? (
-                        <InputAdornment position="end">
-                          <CircularProgress size={18} />
-                        </InputAdornment>
-                      ) : undefined,
-                    },
+                <Autocomplete
+                  options={academies}
+                  value={selectedAcademy}
+                  onChange={handleAcademyChange}
+                  loading={academiesQuery.isLoading}
+                  noOptionsText={t('auth.academyEmpty')}
+                  getOptionLabel={(option) => option.name}
+                  isOptionEqualToValue={(option, value) => option.id === value.id}
+                  renderOption={(props, option) => {
+                    const { key, ...rest } = props;
+                    return (
+                      <Box component="li" key={key} {...rest} sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
+                        <Box
+                          sx={{
+                            width: 14,
+                            height: 14,
+                            borderRadius: '50%',
+                            bgcolor: option.primaryColor || 'primary.main',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <Box>
+                          <Typography variant="body2" fontWeight={600}>
+                            {option.name}
+                          </Typography>
+                          {option.addressDisplay && (
+                            <Typography variant="caption" color="text.secondary">
+                              {option.addressDisplay}
+                            </Typography>
+                          )}
+                        </Box>
+                      </Box>
+                    );
                   }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label={t('auth.academySlugLabel')}
+                      placeholder={t('auth.academySlugPlaceholder')}
+                      required
+                      slotProps={{
+                        input: {
+                          ...params.InputProps,
+                          endAdornment: (
+                            <>
+                              {academiesQuery.isLoading ? (
+                                <CircularProgress color="inherit" size={18} />
+                              ) : null}
+                              {params.InputProps.endAdornment}
+                            </>
+                          ),
+                        },
+                      }}
+                    />
+                  )}
                 />
 
                 <TextField
@@ -137,6 +219,7 @@ export default function LoginPage() {
                   placeholder={t('auth.identifierPlaceholder')}
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
+                  onBlur={handleIdentifierBlur}
                   required
                   fullWidth
                   autoComplete="username"
@@ -147,6 +230,7 @@ export default function LoginPage() {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  onBlur={handlePasswordBlur}
                   required
                   fullWidth
                   autoComplete="current-password"
@@ -173,6 +257,7 @@ export default function LoginPage() {
                   size="large"
                   fullWidth
                   disabled={submitting}
+                  startIcon={submitting ? <CircularProgress size={18} color="inherit" /> : undefined}
                   sx={{ mt: 1, py: 1.25 }}
                 >
                   {submitting ? t('auth.submitting') : t('auth.submit')}

@@ -10,6 +10,7 @@
     "./client": "./src/client.ts",
     "./queryKeys": "./src/queryKeys.ts",
     "./i18n": "./src/i18n/index.ts",
-    "./formatters": "./src/formatters.ts"
+    "./formatters": "./src/formatters.ts",
+    "./sanitizers": "./src/sanitizers.ts"
   }
 }

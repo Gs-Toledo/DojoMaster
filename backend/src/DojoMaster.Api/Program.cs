@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using DojoMaster.Api.Security;
 using DojoMaster.Infrastructure;
+using DojoMaster.Infrastructure.Persistence;
 using DojoMaster.Services;
 using DojoMaster.Services.Abstractions;
 using DojoMaster.Services.Common;
@@ -87,6 +88,13 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy("Authenticated", policy => policy.RequireAuthenticatedUser());
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await DevelopmentDataSeeder.SeedAsync(db);
+}
 
 app.UseCors("WebApp");
 app.UseAuthentication();

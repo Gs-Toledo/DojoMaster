@@ -135,10 +135,15 @@ describe('AdminPanel', () => {
       expect(screen.getByRole('button', { name: /Baixa Manual/i })).toBeInTheDocument();
     });
 
-    // Click Reenviar WhatsApp
+    // Click Reenviar WhatsApp -> confirm dialog
     fireEvent.click(screen.getByRole('button', { name: /Reenviar WhatsApp/i }));
+    const resendDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(resendDialog).getByRole('button', { name: /Confirmar/i }));
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith('/api/invoices/inv-100/resend-whatsapp');
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     // Click Baixa Manual -> confirm dialog
@@ -183,6 +188,8 @@ describe('AdminPanel', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Salvar Identidade Visual/i }));
+    const confirmDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: /Confirmar/i }));
 
     await waitFor(() => {
       expect(putSpy).toHaveBeenCalledWith(

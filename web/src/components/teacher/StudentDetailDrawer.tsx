@@ -30,6 +30,7 @@ import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StudentAvatar } from '@/components/StudentAvatar';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   formatBrlFromCents,
   formatPtBrDate,
@@ -86,6 +87,8 @@ export function StudentDetailDrawer({
   const [flagDescription, setFlagDescription] = useState('');
   const [flagSeverity, setFlagSeverity] = useState<'Info' | 'Attention' | 'Critical'>('Attention');
   const [isSaving, setIsSaving] = useState(false);
+  const [deletingFlag, setDeletingFlag] = useState<ComorbidityFlagDto | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const { data: student, isLoading } = useQuery<StudentDetailDto>({
     queryKey: queryKeys.studentDetail(studentId ?? ''),
@@ -156,10 +159,12 @@ export function StudentDetailDrawer({
     }
   };
 
-  const handleDeleteFlag = async (flagId: string) => {
-    if (!studentId) return;
+  const handleConfirmDeleteFlag = async () => {
+    if (!studentId || !deletingFlag) return;
+    setIsDeleting(true);
     try {
-      await apiClient.delete(`/api/students/${studentId}/comorbidities/${flagId}`);
+      await apiClient.delete(`/api/students/${studentId}/comorbidities/${deletingFlag.id}`);
+      setDeletingFlag(null);
       onNotify(t('teacher.drawer.comorbidityRemoved'), 'success');
       await queryClient.invalidateQueries({ queryKey: queryKeys.studentDetail(studentId) });
       await onChanged();
@@ -169,6 +174,8 @@ export function StudentDetailDrawer({
           ? translateApiError(err.errorCode, err.apiMessage)
           : t('errors.UNKNOWN_ERROR');
       onNotify(msg, 'error');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -335,7 +342,7 @@ export function StudentDetailDrawer({
                             <IconButton
                               size="small"
                               aria-label={t('common.delete')}
-                              onClick={() => handleDeleteFlag(flag.id)}
+                              onClick={() => setDeletingFlag(flag)}
                             >
                               <DeleteIcon fontSize="small" />
                             </IconButton>
@@ -412,12 +419,28 @@ export function StudentDetailDrawer({
             <Button onClick={() => setDialogOpen(false)} disabled={isSaving}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" variant="contained" disabled={isSaving || !flagTitle.trim()}>
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={isSaving || !flagTitle.trim()}
+              startIcon={isSaving ? <CircularProgress size={16} color="inherit" /> : undefined}
+            >
               {t('teacher.drawer.saveComorbidity')}
             </Button>
           </DialogActions>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deletingFlag)}
+        title="Remover alerta de saúde?"
+        description={`Tem certeza que deseja remover o alerta "${deletingFlag?.title ?? ''}" deste aluno?`}
+        confirmLabel="Remover"
+        confirmColor="error"
+        isLoading={isDeleting}
+        onCancel={() => setDeletingFlag(null)}
+        onConfirm={handleConfirmDeleteFlag}
+      />
     </>
   );
 }

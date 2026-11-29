@@ -9,7 +9,10 @@ import type { AcademyBrandingDto } from '@/lib/api/types';
 export const DEFAULT_PRIMARY_COLOR = '#B91C1C';
 export const DEFAULT_SECONDARY_COLOR = '#1E293B';
 
+export type ColorMode = 'light' | 'dark';
+
 const BRANDING_STORAGE_KEY = 'dojomaster_academy_branding';
+const COLOR_MODE_STORAGE_KEY = 'dojomaster_color_mode';
 const HEX_COLOR_REGEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 function normalizeHexColor(color: string | null | undefined, fallback: string): string {
@@ -20,23 +23,29 @@ function normalizeHexColor(color: string | null | undefined, fallback: string): 
   return HEX_COLOR_REGEX.test(trimmed) ? trimmed : fallback;
 }
 
-export function buildTenantTheme(branding: AcademyBrandingDto | null) {
+export function buildTenantTheme(branding: AcademyBrandingDto | null, mode: ColorMode = 'light') {
   const primaryMain = normalizeHexColor(branding?.primaryColor, DEFAULT_PRIMARY_COLOR);
   const secondaryMain = normalizeHexColor(branding?.secondaryColor, DEFAULT_SECONDARY_COLOR);
 
   return createTheme({
     palette: {
-      mode: 'light',
+      mode,
       primary: {
         main: primaryMain,
       },
       secondary: {
         main: secondaryMain,
       },
-      background: {
-        default: '#F8FAFC',
-        paper: '#FFFFFF',
-      },
+      background:
+        mode === 'dark'
+          ? {
+              default: '#0F172A',
+              paper: '#1E293B',
+            }
+          : {
+              default: '#F8FAFC',
+              paper: '#FFFFFF',
+            },
     },
     shape: {
       borderRadius: 10,
@@ -73,20 +82,27 @@ export function buildTenantTheme(branding: AcademyBrandingDto | null) {
 
 interface TenantThemeContextValue {
   branding: AcademyBrandingDto | null;
+  colorMode: ColorMode;
   isLoadingBranding: boolean;
   setBranding: (dto: AcademyBrandingDto | null) => void;
+  setColorMode: (mode: ColorMode) => void;
+  toggleColorMode: () => void;
   loadBrandingBySlug: (slug: string) => Promise<AcademyBrandingDto | null>;
 }
 
 const TenantThemeContext = createContext<TenantThemeContextValue>({
   branding: null,
+  colorMode: 'light',
   isLoadingBranding: false,
   setBranding: () => {},
+  setColorMode: () => {},
+  toggleColorMode: () => {},
   loadBrandingBySlug: async () => null,
 });
 
-export function TenantThemeProvider({ children }: { children: React.ReactNode }) {
+export function TenantThemeProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const [branding, setBrandingState] = useState<AcademyBrandingDto | null>(null);
+  const [colorMode, setColorModeState] = useState<ColorMode>('light');
   const [isLoadingBranding, setIsLoadingBranding] = useState(false);
 
   useEffect(() => {
@@ -101,8 +117,12 @@ export function TenantThemeProvider({ children }: { children: React.ReactNode })
           setBrandingState(parsed);
         }
       }
+      const savedMode = window.localStorage.getItem(COLOR_MODE_STORAGE_KEY);
+      if (savedMode === 'light' || savedMode === 'dark') {
+        setColorModeState(savedMode);
+      }
     } catch {
-      // Ignore malformed cached branding
+      // Ignore malformed cached preferences
     }
   }, []);
 
@@ -116,9 +136,38 @@ export function TenantThemeProvider({ children }: { children: React.ReactNode })
           window.localStorage.removeItem(BRANDING_STORAGE_KEY);
         }
       } catch {
-        // Ignore storage errors (e.g. private mode or test environments without localStorage)
+        // Ignore storage errors
       }
     }
+  }, []);
+
+  const setColorMode = useCallback((mode: ColorMode) => {
+    setColorModeState(mode);
+    if (typeof window !== 'undefined') {
+      try {
+        if (typeof window.localStorage?.setItem === 'function') {
+          window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, mode);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, []);
+
+  const toggleColorMode = useCallback(() => {
+    setColorModeState((prev) => {
+      const next: ColorMode = prev === 'light' ? 'dark' : 'light';
+      if (typeof window !== 'undefined') {
+        try {
+          if (typeof window.localStorage?.setItem === 'function') {
+            window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, next);
+          }
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return next;
+    });
   }, []);
 
   const loadBrandingBySlug = useCallback(
@@ -145,16 +194,19 @@ export function TenantThemeProvider({ children }: { children: React.ReactNode })
     [setBranding]
   );
 
-  const theme = useMemo(() => buildTenantTheme(branding), [branding]);
+  const theme = useMemo(() => buildTenantTheme(branding, colorMode), [branding, colorMode]);
 
   const contextValue = useMemo<TenantThemeContextValue>(
     () => ({
       branding,
+      colorMode,
       isLoadingBranding,
       setBranding,
+      setColorMode,
+      toggleColorMode,
       loadBrandingBySlug,
     }),
-    [branding, isLoadingBranding, setBranding, loadBrandingBySlug]
+    [branding, colorMode, isLoadingBranding, setBranding, setColorMode, toggleColorMode, loadBrandingBySlug]
   );
 
   return (

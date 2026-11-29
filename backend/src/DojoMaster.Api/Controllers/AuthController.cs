@@ -35,4 +35,14 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
         var result = await authService.GetCurrentUserAsync(cancellationToken);
         return FromResult(result);
     }
+
+    [HttpPut("me")]
+    [Authorize(Policy = "Authenticated")]
+    public async Task<IActionResult> UpdateMe(
+        [FromBody] UpdateProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await authService.UpdateProfileAsync(request, cancellationToken);
+        return FromResult(result);
+    }
 }

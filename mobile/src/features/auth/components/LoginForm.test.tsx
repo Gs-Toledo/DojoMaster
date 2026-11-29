@@ -155,9 +155,7 @@ describe('LoginForm', () => {
     fireEvent.press(getByTestId('button-load-branding'));
 
     await waitFor(() => {
-      expect(getByTestId('login-error').props.children).toBe(
-        'Academia não encontrada para este código.'
-      );
+      expect(getByTestId('login-error').props.children).toBe('Academia não encontrada.');
     });
 
     fireEvent.changeText(getByTestId('input-identifier'), 'aluno@bushido.com');

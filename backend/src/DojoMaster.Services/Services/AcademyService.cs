@@ -8,6 +8,9 @@ namespace DojoMaster.Services.Services;
 
 public interface IAcademyService
 {
+    Task<ServiceResult<IReadOnlyList<AcademyBrandingDto>>> ListPublicAcademiesAsync(
+        CancellationToken ct = default);
+
     Task<ServiceResult<AcademyBrandingDto>> GetPublicBrandingBySlugAsync(
         string slug,
         CancellationToken ct = default);
@@ -22,6 +25,14 @@ public sealed class AcademyService(
     IAcademyRepository academyRepository,
     IUnitOfWork unitOfWork) : IAcademyService
 {
+    public async Task<ServiceResult<IReadOnlyList<AcademyBrandingDto>>> ListPublicAcademiesAsync(
+        CancellationToken ct = default)
+    {
+        var academies = await academyRepository.ListAllIgnoreFiltersNoTrackingAsync(ct);
+        var dtos = academies.Select(ToBrandingDto).ToList();
+        return ServiceResult<IReadOnlyList<AcademyBrandingDto>>.Ok(dtos);
+    }
+
     public async Task<ServiceResult<AcademyBrandingDto>> GetPublicBrandingBySlugAsync(
         string slug,
         CancellationToken ct = default)

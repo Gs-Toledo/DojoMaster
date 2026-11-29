@@ -1,8 +1,10 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { sanitizeEmailOrIdentifier, sanitizePassword } from '@dojomaster/shared/sanitizers';
 import { apiClient } from '@/lib/api/client';
-import type { AuthTokenResponse, CurrentUserDto } from '@/lib/api/types';
+import type { AuthTokenResponse, CurrentUserDto, UpdateProfileRequest } from '@/lib/api/types';
 import { useTenantTheme } from '@/lib/theme/TenantThemeProvider';
 
 const ACADEMY_SLUG_STORAGE_KEY = 'dojomaster_academy_slug';
@@ -26,6 +28,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   academySlug: string | null;
   login: (academySlug: string, identifier: string, password: string) => Promise<CurrentUserDto>;
+  updateProfile: (payload: UpdateProfileRequest) => Promise<CurrentUserDto>;
   logout: () => void;
   refreshCurrentUser: () => Promise<CurrentUserDto | null>;
   getRoleHomePath: (role?: string | null) => string;
@@ -39,21 +42,26 @@ const AuthContext = createContext<AuthContextValue>({
   login: async () => {
     throw new Error('AuthProvider not mounted');
   },
+  updateProfile: async () => {
+    throw new Error('AuthProvider not mounted');
+  },
   logout: () => {},
   refreshCurrentUser: async () => null,
   getRoleHomePath,
 });
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+export function AuthProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const [user, setUser] = useState<CurrentUserDto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [academySlug, setAcademySlug] = useState<string | null>(null);
   const { loadBrandingBySlug } = useTenantTheme();
+  const queryClient = useQueryClient();
 
   const logout = useCallback(() => {
     Promise.resolve(apiClient.getTokenStorage().clearTokens()).catch(() => {});
+    queryClient.clear();
     setUser(null);
-  }, []);
+  }, [queryClient]);
 
   const refreshCurrentUser = useCallback(async (): Promise<CurrentUserDto | null> => {
     const tokenStorage = apiClient.getTokenStorage();
@@ -72,13 +80,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return me;
     } catch {
       await tokenStorage.clearTokens();
+      queryClient.clear();
       setUser(null);
       return null;
     }
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     apiClient.setOnUnauthorized(() => {
+      queryClient.clear();
       setUser(null);
     });
 
@@ -101,21 +111,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
       apiClient.setOnUnauthorized(undefined);
     };
-  }, [refreshCurrentUser]);
+  }, [queryClient, refreshCurrentUser]);
 
   const login = useCallback(
     async (slug: string, identifier: string, password: string): Promise<CurrentUserDto> => {
       const normalizedSlug = slug.trim().toLowerCase();
+      const sanitizedIdentifier = sanitizeEmailOrIdentifier(identifier);
+      const sanitizedPassword = sanitizePassword(password);
+
       const tokens = await apiClient.post<AuthTokenResponse>(
         '/api/auth/login',
         {
           academySlug: normalizedSlug,
-          identifier: identifier.trim(),
-          password,
+          identifier: sanitizedIdentifier,
+          password: sanitizedPassword,
         },
         { authenticated: false }
       );
 
+      queryClient.clear();
       await apiClient.getTokenStorage().setTokens(tokens);
 
       if (typeof window !== 'undefined') {
@@ -131,8 +145,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(me);
       return me;
     },
-    [loadBrandingBySlug]
+    [loadBrandingBySlug, queryClient]
   );
+
+  const updateProfile = useCallback(async (payload: UpdateProfileRequest): Promise<CurrentUserDto> => {
+    const updated = await apiClient.put<CurrentUserDto>('/api/auth/me', payload);
+    setUser(updated);
+    return updated;
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -141,11 +161,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: Boolean(user),
       academySlug,
       login,
+      updateProfile,
       logout,
       refreshCurrentUser,
       getRoleHomePath,
     }),
-    [user, isLoading, academySlug, login, logout, refreshCurrentUser]
+    [user, isLoading, academySlug, login, updateProfile, logout, refreshCurrentUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

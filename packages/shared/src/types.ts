@@ -77,6 +77,17 @@ export interface CurrentUserDto {
   email: string;
   cpf: string | null;
   role: UserRole | string;
+  fullName?: string | null;
+  phoneWhatsapp?: string | null;
+  avatarUrl?: string | null;
+}
+
+export interface UpdateProfileRequest {
+  fullName?: string | null;
+  phoneWhatsapp?: string | null;
+  avatarUrl?: string | null;
+  currentPassword?: string | null;
+  newPassword?: string | null;
 }
 
 export interface ModalityDto {

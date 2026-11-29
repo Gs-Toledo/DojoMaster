@@ -18,24 +18,43 @@ public interface IAuthService
 
     Task<ServiceResult<CurrentUserDto>> GetCurrentUserAsync(
         CancellationToken ct = default);
+
+    Task<ServiceResult<CurrentUserDto>> UpdateProfileAsync(
+        UpdateProfileRequest request,
+        CancellationToken ct = default);
 }
 
 public sealed class AuthService(
     ITenantContext tenantContext,
     IAcademyRepository academyRepository,
     IUserRepository userRepository,
-    IJwtTokenService tokenService) : IAuthService
+    IJwtTokenService tokenService,
+    IUnitOfWork unitOfWork) : IAuthService
 {
+    private static string SanitizeInput(string? raw)
+    {
+        if (string.IsNullOrEmpty(raw))
+        {
+            return string.Empty;
+        }
+
+        var cleaned = new string(raw
+            .Where(c => !char.IsControl(c) && c != '\u200B' && c != '\u200C' && c != '\u200D' && c != '\uFEFF')
+            .ToArray());
+        return cleaned.Trim();
+    }
+
     public async Task<ServiceResult<AuthTokenResponse>> LoginAsync(
         LoginRequest request,
         CancellationToken ct = default)
     {
-        var normalizedSlug = request.AcademySlug?.Trim().ToLowerInvariant();
-        var normalizedIdentifier = request.Identifier?.Trim();
+        var normalizedSlug = SanitizeInput(request.AcademySlug).ToLowerInvariant();
+        var normalizedIdentifier = SanitizeInput(request.Identifier);
+        var sanitizedPassword = SanitizeInput(request.Password);
 
         if (string.IsNullOrWhiteSpace(normalizedSlug)
             || string.IsNullOrWhiteSpace(normalizedIdentifier)
-            || string.IsNullOrEmpty(request.Password))
+            || string.IsNullOrEmpty(sanitizedPassword))
         {
             return ServiceResult<AuthTokenResponse>.Unauthorized(
                 "INVALID_CREDENTIALS",
@@ -53,7 +72,7 @@ public sealed class AuthService(
         User? user;
         if (normalizedIdentifier.Contains('@'))
         {
-            var emailLower = normalizedIdentifier.ToLowerInvariant();
+            var emailLower = normalizedIdentifier.Replace(" ", string.Empty).ToLowerInvariant();
             user = await userRepository.GetActiveByEmailNoTrackingAsync(academy.Id, emailLower, ct);
         }
         else
@@ -64,7 +83,7 @@ public sealed class AuthService(
                 : null;
         }
 
-        if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (user is null || !BCrypt.Net.BCrypt.Verify(sanitizedPassword, user.PasswordHash))
         {
             return ServiceResult<AuthTokenResponse>.Unauthorized(
                 "INVALID_CREDENTIALS",
@@ -104,13 +123,81 @@ public sealed class AuthService(
             return ServiceResult<CurrentUserDto>.UnauthorizedEmpty();
         }
 
-        var dto = new CurrentUserDto(
+        var dto = ToCurrentUserDto(user);
+        return ServiceResult<CurrentUserDto>.Ok(dto);
+    }
+
+    public async Task<ServiceResult<CurrentUserDto>> UpdateProfileAsync(
+        UpdateProfileRequest request,
+        CancellationToken ct = default)
+    {
+        if (tenantContext.UserId is not Guid userId || tenantContext.AcademyId is not Guid academyId)
+        {
+            return ServiceResult<CurrentUserDto>.UnauthorizedEmpty();
+        }
+
+        var user = await userRepository.GetByIdAndAcademyAsync(userId, academyId, ct);
+        if (user is null || !user.IsActive)
+        {
+            return ServiceResult<CurrentUserDto>.UnauthorizedEmpty();
+        }
+
+        if (request.FullName is not null)
+        {
+            var trimmedName = SanitizeInput(request.FullName);
+            if (!string.IsNullOrWhiteSpace(trimmedName))
+            {
+                user.FullName = trimmedName;
+            }
+        }
+
+        if (request.PhoneWhatsapp is not null)
+        {
+            user.PhoneWhatsapp = SanitizeInput(request.PhoneWhatsapp);
+        }
+
+        if (request.AvatarUrl is not null)
+        {
+            var trimmedAvatar = SanitizeInput(request.AvatarUrl);
+            user.AvatarUrl = string.IsNullOrWhiteSpace(trimmedAvatar) ? null : trimmedAvatar;
+        }
+
+        if (!string.IsNullOrEmpty(request.NewPassword))
+        {
+            var sanitizedCurrent = SanitizeInput(request.CurrentPassword);
+            var sanitizedNew = SanitizeInput(request.NewPassword);
+
+            if (string.IsNullOrEmpty(sanitizedCurrent)
+                || !BCrypt.Net.BCrypt.Verify(sanitizedCurrent, user.PasswordHash))
+            {
+                return ServiceResult<CurrentUserDto>.BadRequest(
+                    "INVALID_CURRENT_PASSWORD",
+                    "A senha atual informada está incorreta.");
+            }
+
+            if (sanitizedNew.Length < 6)
+            {
+                return ServiceResult<CurrentUserDto>.BadRequest(
+                    "PASSWORD_TOO_SHORT",
+                    "A nova senha deve ter pelo menos 6 caracteres.");
+            }
+
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(sanitizedNew);
+        }
+
+        await unitOfWork.SaveChangesAsync(ct);
+
+        return ServiceResult<CurrentUserDto>.Ok(ToCurrentUserDto(user));
+    }
+
+    private static CurrentUserDto ToCurrentUserDto(User user) =>
+        new(
             user.Id,
             user.AcademyId,
             user.Email,
             user.Cpf,
-            user.Role.ToString());
-
-        return ServiceResult<CurrentUserDto>.Ok(dto);
-    }
+            user.Role.ToString(),
+            user.FullName,
+            user.PhoneWhatsapp,
+            user.AvatarUrl);
 }
