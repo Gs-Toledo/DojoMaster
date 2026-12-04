@@ -64,7 +64,7 @@ Resumo executivo do escopo implementado na **v1**, dos critérios de lançamento
 Todos os itens planejados estão rastreados nas [Issues do repositório](https://github.com/Gs-Toledo/DojoMaster/issues):
 
 ### Go-Live v1.0 — Controle de Alunos & Financeiro ([Issue #16](https://github.com/Gs-Toledo/DojoMaster/issues/16))
-- Recuperação de senha por e-mail (`IEmailSender`), validação E2E do ciclo mensal no Asaas, Storage S3/R2 ([#6](https://github.com/Gs-Toledo/DojoMaster/issues/6)), política fail-closed + Rate Limiting, backup/observabilidade, editor guiado de templates do Bot WhatsApp com prévia em tempo real, edição completa de aluno/assinatura, cobrança avulsa, flag enxuta de bolsista/isento e paginação.
+- Recuperação de senha por e-mail (`IEmailSender`), validação E2E do ciclo mensal no Asaas, Storage S3/R2 ([#6](https://github.com/Gs-Toledo/DojoMaster/issues/6)), política fail-closed + Rate Limiting, backup/observabilidade, editor guiado de templates do Bot WhatsApp com prévia em tempo real, edição completa de aluno/assinatura, cobrança avulsa, flag enxuta de bolsista/isento, paginação, **importação de alunos via Excel com template** ([#17](https://github.com/Gs-Toledo/DojoMaster/issues/17)) e **senha padrão/temporária com troca obrigatória no primeiro login** ([#18](https://github.com/Gs-Toledo/DojoMaster/issues/18), detalhado em [docs/onboarding-and-password-flow.md](onboarding-and-password-flow.md)).
 
 ### Evolução Modular SaaS (v2+)
 - **Arquitetura de Módulos Vendáveis por Tenant** ([#7](https://github.com/Gs-Toledo/DojoMaster/issues/7)) & **Multi-Academia SaaS** ([#5](https://github.com/Gs-Toledo/DojoMaster/issues/5))

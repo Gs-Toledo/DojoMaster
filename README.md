@@ -54,6 +54,7 @@ Separado em 4 projetos com isolamento estrito de dependências, **repositórios 
 - [Arquitetura Atual, Alvo v1.0 & Evolução Modular](docs/architecture.md)
 - [Requisitos, Regras de Negócio & Roadmap](docs/requirements.md)
 - [Visão Geral da API REST](docs/api-overview.md)
+- [Fluxo de Importação Excel & Primeiro Acesso (Senha Temporária)](docs/onboarding-and-password-flow.md)
 - [Roadmap & Próximas Features (GitHub Issues)](https://github.com/Gs-Toledo/DojoMaster/issues)
 
 ---
