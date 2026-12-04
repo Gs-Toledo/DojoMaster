@@ -24,16 +24,18 @@ Enums são serializados como strings via `JsonStringEnumConverter`.
 ### Público (`AllowAnonymous`)
 | Método | Rota | Descrição |
 |---|---|---|
+| `GET` | `/api/public/academies` | Lista academias cadastradas (nome, slug, endereço, logo e cores) para o `Autocomplete` de login. |
 | `GET` | `/api/public/academies/{slug}/branding` | Retorna identidade visual white-label da academia. |
 | `GET` | `/api/public/academies/{slug}/modalities` | Lista modalidades ativas da academia para a ficha pública. |
 | `POST` | `/api/public/academies/{slug}/enroll` | Submete matrícula pública (dados pessoais, responsável se menor, questionário de saúde e assinatura). |
 
-### Autenticação (`/api/auth`)
+### Autenticação & Perfil (`/api/auth`)
 | Método | Rota | Política | Descrição |
 |---|---|---|---|
-| `POST` | `/api/auth/login` | `AllowAnonymous` | Login por e-mail ou CPF; retorna JWT + Refresh Token. |
+| `POST` | `/api/auth/login` | `AllowAnonymous` | Login por e-mail ou CPF (com sanitização de entrada); retorna JWT + Refresh Token. |
 | `POST` | `/api/auth/refresh` | `AllowAnonymous` | Rotação atômica de Refresh Token. |
-| `GET` | `/api/auth/me` | `Authenticated` | Dados do usuário autenticado e tenant atual. |
+| `GET` | `/api/auth/me` | `Authenticated` | Dados do usuário autenticado (`fullName`, `email`, `cpf`, `phoneWhatsapp`, `avatarUrl`, `role`) e tenant atual. |
+| `PUT` | `/api/auth/me` | `Authenticated` | Atualiza dados pessoais (`fullName`, `phoneWhatsapp`, `avatarUrl`) e senha (validando senha atual). |
 
 ### Branding & Modalidades
 | Método | Rota | Política | Descrição |
