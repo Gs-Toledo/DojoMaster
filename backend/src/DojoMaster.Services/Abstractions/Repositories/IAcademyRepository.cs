@@ -9,4 +9,5 @@ public interface IAcademyRepository
     Task<Academy?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<Academy?> GetByIdNoTrackingAsync(Guid id, CancellationToken ct = default);
     Task<int> GetDefaultRetentionDaysNoTrackingAsync(Guid academyId, CancellationToken ct = default);
+    void Add(Academy academy);
 }

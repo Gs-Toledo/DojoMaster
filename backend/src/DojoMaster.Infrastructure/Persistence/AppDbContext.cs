@@ -14,6 +14,7 @@ public sealed class AppDbContext(
     public DbSet<Academy> Academies => Set<Academy>();
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<Modality> Modalities => Set<Modality>();
     public DbSet<Teacher> Teachers => Set<Teacher>();
     public DbSet<TeacherModality> TeacherModalities => Set<TeacherModality>();
@@ -137,6 +138,32 @@ public sealed class AppDbContext(
 
             entity.HasIndex(rt => rt.TokenHash)
                 .IsUnique();
+        });
+
+        modelBuilder.Entity<PasswordResetToken>(entity =>
+        {
+            entity.HasKey(t => t.Id);
+
+            entity.HasOne(t => t.Academy)
+                .WithMany()
+                .HasForeignKey(t => t.AcademyId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(t => t.User)
+                .WithMany()
+                .HasForeignKey(t => t.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(t => t.TokenHash)
+                .IsRequired()
+                .HasMaxLength(128);
+
+            entity.HasIndex(t => t.TokenHash)
+                .IsUnique();
+
+            entity.HasIndex(t => new { t.UserId, t.UsedAtUtc });
+
+            entity.HasQueryFilter(t => CurrentAcademyId == null || t.AcademyId == CurrentAcademyId);
         });
 
         modelBuilder.Entity<Modality>(entity =>

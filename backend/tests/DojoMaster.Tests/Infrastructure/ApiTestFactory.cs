@@ -24,7 +24,9 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseEnvironment("Testing");
         builder.UseSetting("Storage:LocalBasePath", _storageBasePath);
+        builder.UseSetting("RateLimiting:Enabled", "false");
 
         builder.ConfigureServices(services =>
         {

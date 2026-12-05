@@ -101,5 +101,10 @@ public sealed class UserRepository(AppDbContext db) : IUserRepository
         return Task.FromResult(new List<User>());
     }
 
+    public Task<bool> AnyAdminExistsIgnoreFiltersAsync(CancellationToken ct = default) =>
+        db.Users
+            .IgnoreQueryFilters()
+            .AnyAsync(u => u.Role == DojoMaster.Domain.Enums.UserRole.Admin, ct);
+
     public void Add(User user) => db.Users.Add(user);
 }

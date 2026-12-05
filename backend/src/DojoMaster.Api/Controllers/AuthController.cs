@@ -1,7 +1,9 @@
+using DojoMaster.Api.Configuration;
 using DojoMaster.Services.DTOs;
 using DojoMaster.Services.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace DojoMaster.Api.Controllers;
 
@@ -10,6 +12,7 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitingSetup.AuthLoginPolicy)]
     public async Task<IActionResult> Login(
         [FromBody] LoginRequest request,
         CancellationToken cancellationToken)
@@ -25,6 +28,28 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
         CancellationToken cancellationToken)
     {
         var result = await authService.RefreshAsync(request, cancellationToken);
+        return FromResult(result);
+    }
+
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitingSetup.AuthResetPolicy)]
+    public async Task<IActionResult> ForgotPassword(
+        [FromBody] ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await authService.ForgotPasswordAsync(request, cancellationToken);
+        return FromResult(result);
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitingSetup.AuthResetPolicy)]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await authService.ResetPasswordAsync(request, cancellationToken);
         return FromResult(result);
     }
 

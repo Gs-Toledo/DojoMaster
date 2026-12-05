@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using DojoMaster.Api.Configuration;
 using DojoMaster.Api.Security;
 using DojoMaster.Infrastructure;
 using DojoMaster.Infrastructure.Persistence;
@@ -11,6 +12,21 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+
+ProductionStartupValidator.ValidateOrThrow(
+    builder.Configuration,
+    builder.Environment.IsProduction());
+
+if (builder.Environment.IsProduction())
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(opts =>
+    {
+        opts.IncludeScopes = true;
+        opts.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+        opts.UseUtcTimestamp = true;
+    });
+}
 
 builder.Services
     .AddControllers()
@@ -27,6 +43,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddDojoMasterRateLimiting(builder.Configuration);
 
 var allowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")
@@ -97,8 +114,36 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("WebApp");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
+{
+    try
+    {
+        var canConnect = await db.Database.CanConnectAsync(ct);
+        if (!canConnect)
+        {
+            return Results.Json(
+                new { status = "Unhealthy", database = "Disconnected", timestampUtc = DateTime.UtcNow },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        return Results.Ok(new
+        {
+            status = "Healthy",
+            database = "Connected",
+            timestampUtc = DateTime.UtcNow
+        });
+    }
+    catch
+    {
+        return Results.Json(
+            new { status = "Unhealthy", database = "Error", timestampUtc = DateTime.UtcNow },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+}).AllowAnonymous();
 
 app.MapControllers();
 

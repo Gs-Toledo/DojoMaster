@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import SportsMartialArtsIcon from '@mui/icons-material/SportsMartialArts';
 import VisibilityIcon from '@mui/icons-material/Visibility';
@@ -262,6 +263,12 @@ export default function LoginPage() {
                 >
                   {submitting ? t('auth.submitting') : t('auth.submit')}
                 </Button>
+
+                <Box textAlign="center">
+                  <Button component={Link} href="/esqueci-senha" variant="text" size="small">
+                    {t('auth.forgotPasswordLink')}
+                  </Button>
+                </Box>
               </Stack>
             </Box>
           </CardContent>

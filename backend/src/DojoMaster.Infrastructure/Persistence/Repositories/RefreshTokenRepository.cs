@@ -24,6 +24,16 @@ public sealed class RefreshTokenRepository(AppDbContext db) : IRefreshTokenRepos
                 setters => setters.SetProperty(rt => rt.RevokedAtUtc, revokedAtUtc),
                 ct);
 
+    public Task<int> RevokeAllByUserIdAsync(
+        Guid userId,
+        DateTime revokedAtUtc,
+        CancellationToken ct = default) =>
+        db.RefreshTokens
+            .Where(rt => rt.UserId == userId && rt.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(rt => rt.RevokedAtUtc, revokedAtUtc),
+                ct);
+
     public Task<List<RefreshToken>> GetActiveByUserIdAsync(
         Guid userId,
         CancellationToken ct = default) =>
