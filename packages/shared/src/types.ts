@@ -90,6 +90,20 @@ export interface UpdateProfileRequest {
   newPassword?: string | null;
 }
 
+export interface ForgotPasswordRequest {
+  academySlug: string;
+  identifier: string;
+}
+
+export interface ResetPasswordRequest {
+  token: string;
+  newPassword: string;
+}
+
+export interface MessageResponse {
+  message: string;
+}
+
 export interface ModalityDto {
   id: string;
   name: string;
