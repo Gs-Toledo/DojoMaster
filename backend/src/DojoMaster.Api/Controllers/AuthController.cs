@@ -70,4 +70,14 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
         var result = await authService.UpdateProfileAsync(request, cancellationToken);
         return FromResult(result);
     }
+
+    [HttpPost("change-initial-password")]
+    [Authorize(Policy = "Authenticated")]
+    public async Task<IActionResult> ChangeInitialPassword(
+        [FromBody] ChangeInitialPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await authService.ChangeInitialPasswordAsync(request, cancellationToken);
+        return FromResult(result);
+    }
 }

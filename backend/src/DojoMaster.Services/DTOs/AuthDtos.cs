@@ -14,7 +14,12 @@ public sealed record CurrentUserDto(
     string Role,
     string? FullName = null,
     string? PhoneWhatsapp = null,
-    string? AvatarUrl = null);
+    string? AvatarUrl = null,
+    bool MustChangePassword = false);
+
+public sealed record ChangeInitialPasswordRequest(
+    string CurrentPassword,
+    string NewPassword);
 
 public sealed record UpdateProfileRequest(
     string? FullName,

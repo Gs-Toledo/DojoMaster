@@ -7,7 +7,8 @@ namespace DojoMaster.Api.Controllers;
 
 public sealed class StudentsController(
     IEnrollmentService enrollmentService,
-    IStudentService studentService) : ApiControllerBase
+    IStudentService studentService,
+    IStudentImportService studentImportService) : ApiControllerBase
 {
     [HttpPost("/api/students")]
     [Authorize(Policy = "AdminOnly")]
@@ -30,6 +31,49 @@ public sealed class StudentsController(
         CancellationToken cancellationToken)
     {
         var result = await studentService.QuickCreateStudentAsync(request, cancellationToken);
+        return FromResult(result);
+    }
+
+    [HttpGet("/api/students/import-template")]
+    [Authorize(Policy = "AdminOnly")]
+    public async Task<IActionResult> DownloadImportTemplate(CancellationToken cancellationToken)
+    {
+        var result = await studentImportService.GenerateTemplateAsync(cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return FromResult(result);
+        }
+
+        return File(
+            result.Value!,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "template-importacao-alunos.xlsx");
+    }
+
+    [HttpPost("/api/students/import")]
+    [Authorize(Policy = "AdminOnly")]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    public async Task<IActionResult> ImportFromExcel(
+        IFormFile? file,
+        [FromQuery] bool dryRun = true,
+        CancellationToken cancellationToken = default)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new DojoMaster.Services.Common.ApiError(
+                "INVALID_EXCEL_FILE",
+                "Envie um arquivo Excel (.xlsx) não vazio."));
+        }
+
+        if (file.Length > 5 * 1024 * 1024)
+        {
+            return BadRequest(new DojoMaster.Services.Common.ApiError(
+                "FILE_TOO_LARGE",
+                "O arquivo excede o limite máximo de 5 MB."));
+        }
+
+        await using var stream = file.OpenReadStream();
+        var result = await studentImportService.ImportAsync(stream, file.FileName, dryRun, cancellationToken);
         return FromResult(result);
     }
 
