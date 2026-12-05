@@ -5,13 +5,15 @@ public sealed record BillingNotificationRuleDto(
     string TriggerType,
     int DaysOffset,
     string TemplateName,
-    bool IsActive);
+    bool IsActive,
+    string? MessageTemplate = null);
 
 public sealed record UpsertNotificationRuleItem(
     string TriggerType,
     int DaysOffset,
     string TemplateName,
-    bool IsActive);
+    bool IsActive,
+    string? MessageTemplate = null);
 
 public sealed record UpsertNotificationRulesRequest(
     IReadOnlyList<UpsertNotificationRuleItem> Rules);
