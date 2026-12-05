@@ -9,6 +9,7 @@ public sealed class Invoice
     public Guid? SubscriptionId { get; set; }
     public Guid StudentId { get; set; }
     public string? ExternalChargeId { get; set; }
+    public string? Description { get; set; }
     public int AmountCents { get; set; }
     public int? PaidAmountCents { get; set; }
     public DateOnly DueDate { get; set; }

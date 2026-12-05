@@ -24,12 +24,18 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  TablePagination,
   TableRow,
   TextField,
   Typography,
 } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  EditStudentDialog,
+  QuickCreateStudentDialog,
+} from '@/components/admin/StudentQuickAndEditDialogs';
 import { StudentAvatar } from '@/components/StudentAvatar';
 import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import {
@@ -39,7 +45,7 @@ import {
   triggerBlobDownload,
 } from '@/components/portal/formatters';
 import { apiClient, ApiClientError } from '@/lib/api/client';
-import type { StudentDetailDto, TeacherDto } from '@/lib/api/types';
+import type { PlanDto, StudentDetailDto, TeacherDto } from '@/lib/api/types';
 import { useI18n } from '@/lib/i18n';
 import { queryKeys } from '@/lib/query/queryKeys';
 
@@ -57,6 +63,14 @@ export function AdminStudents() {
   const [reviewDecision, setReviewDecision] = useState<'Approved' | 'Rejected'>('Approved');
   const [reviewValidUntil, setReviewValidUntil] = useState('');
 
+  const [quickDialogOpen, setQuickDialogOpen] = useState(false);
+  const [editDialogStudent, setEditDialogStudent] = useState<StudentDetailDto | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [exemptFilter, setExemptFilter] = useState<string>('All');
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+
   const [isBusy, setIsBusy] = useState(false);
   const [snackbar, setSnackbar] = useState<{
     open: boolean;
@@ -73,6 +87,38 @@ export function AdminStudents() {
     queryKey: queryKeys.adminTeachers,
     queryFn: () => apiClient.get<TeacherDto[]>('/api/teachers'),
   });
+
+  const { data: plans = [] } = useQuery<PlanDto[]>({
+    queryKey: queryKeys.adminPlans,
+    queryFn: () => apiClient.get<PlanDto[]>('/api/plans'),
+  });
+
+  const filteredStudents = students.filter((student) => {
+    const status = normalizeStudentStatus(student.status);
+    if (statusFilter !== 'All' && status !== statusFilter) {
+      return false;
+    }
+    if (exemptFilter === 'Exempt' && !student.isExempt) {
+      return false;
+    }
+    if (exemptFilter === 'Paying' && student.isExempt) {
+      return false;
+    }
+    if (!searchTerm.trim()) {
+      return true;
+    }
+    const q = searchTerm.trim().toLowerCase();
+    return (
+      student.fullName.toLowerCase().includes(q) ||
+      (student.email?.toLowerCase().includes(q) ?? false) ||
+      (student.cpf?.includes(q) ?? false)
+    );
+  });
+
+  const pagedStudents = filteredStudents.slice(
+    page * rowsPerPage,
+    page * rowsPerPage + rowsPerPage
+  );
 
   const notify = (message: string, severity: 'success' | 'error' = 'success') => {
     setSnackbar({ open: true, message, severity });
@@ -153,29 +199,89 @@ export function AdminStudents() {
 
   return (
     <Box sx={{ maxWidth: 1280, mx: 'auto' }}>
-      <Typography variant="h4" sx={{ mb: 3 }}>
-        {t('admin.students.title')}
-      </Typography>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        justifyContent="space-between"
+        alignItems={{ sm: 'center' }}
+        spacing={2}
+        sx={{ mb: 3 }}
+      >
+        <Typography variant="h4">{t('admin.students.title')}</Typography>
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={() => setQuickDialogOpen(true)}
+        >
+          Cadastro rápido
+        </Button>
+      </Stack>
+
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>
+        <TextField
+          size="small"
+          label="Buscar por nome, e-mail ou CPF"
+          value={searchTerm}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            setPage(0);
+          }}
+          sx={{ minWidth: 260 }}
+        />
+        <FormControl size="small" sx={{ minWidth: 160 }}>
+          <InputLabel id="students-status-filter">Status</InputLabel>
+          <Select
+            labelId="students-status-filter"
+            label="Status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(0);
+            }}
+          >
+            <MenuItem value="All">Todos</MenuItem>
+            <MenuItem value="Active">Ativo</MenuItem>
+            <MenuItem value="Paused">Pausado</MenuItem>
+            <MenuItem value="Inactive">Inativo</MenuItem>
+          </Select>
+        </FormControl>
+        <FormControl size="small" sx={{ minWidth: 180 }}>
+          <InputLabel id="students-exempt-filter">Cobrança</InputLabel>
+          <Select
+            labelId="students-exempt-filter"
+            label="Cobrança"
+            value={exemptFilter}
+            onChange={(e) => {
+              setExemptFilter(e.target.value);
+              setPage(0);
+            }}
+          >
+            <MenuItem value="All">Todos</MenuItem>
+            <MenuItem value="Paying">Pagantes</MenuItem>
+            <MenuItem value="Exempt">Bolsistas / Isentos</MenuItem>
+          </Select>
+        </FormControl>
+      </Stack>
 
       {isLoading ? (
         <PageSkeleton />
-      ) : students.length === 0 ? (
+      ) : filteredStudents.length === 0 ? (
         <Alert severity="info">{t('admin.students.empty')}</Alert>
       ) : (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>{t('admin.students.colStudent')}</TableCell>
-                <TableCell>{t('admin.students.colStatus')}</TableCell>
-                <TableCell>{t('admin.students.colMedCert')}</TableCell>
-                <TableCell>{t('admin.students.colComorbidities')}</TableCell>
-                <TableCell>{t('admin.students.colTeachers')}</TableCell>
-                <TableCell align="right">{t('admin.students.colActions')}</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {students.map((student) => {
+        <Paper variant="outlined">
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>{t('admin.students.colStudent')}</TableCell>
+                  <TableCell>{t('admin.students.colStatus')}</TableCell>
+                  <TableCell>{t('admin.students.colMedCert')}</TableCell>
+                  <TableCell>{t('admin.students.colComorbidities')}</TableCell>
+                  <TableCell>{t('admin.students.colTeachers')}</TableCell>
+                  <TableCell align="right">{t('admin.students.colActions')}</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {pagedStudents.map((student) => {
                 const status = normalizeStudentStatus(student.status);
                 const medCert = normalizeMedicalCertStatus(student.medicalCertificateStatus);
                 const activeFlags = (student.comorbidityFlags ?? []).filter((f) => f.isActive);
@@ -198,6 +304,9 @@ export function AdminStudents() {
                         <Typography variant="body2" fontWeight={600}>
                           {student.fullName}
                         </Typography>
+                        {student.isExempt && (
+                          <Chip size="small" color="info" variant="outlined" label="Bolsista / Isento" />
+                        )}
                       </Stack>
                     </TableCell>
                     <TableCell>
@@ -240,6 +349,13 @@ export function AdminStudents() {
                     </TableCell>
                     <TableCell align="right">
                       <Stack direction="row" spacing={0.75} justifyContent="flex-end" flexWrap="wrap">
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          onClick={() => setEditDialogStudent(student)}
+                        >
+                          {t('common.edit')}
+                        </Button>
                         <Button
                           size="small"
                           variant="outlined"
@@ -293,6 +409,20 @@ export function AdminStudents() {
             </TableBody>
           </Table>
         </TableContainer>
+          <TablePagination
+            component="div"
+            count={filteredStudents.length}
+            page={page}
+            onPageChange={(_e, nextPage) => setPage(nextPage)}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={(e) => {
+              setRowsPerPage(Number.parseInt(e.target.value, 10));
+              setPage(0);
+            }}
+            rowsPerPageOptions={[10, 25, 50]}
+            labelRowsPerPage="Por página"
+          />
+        </Paper>
       )}
 
       <Dialog
@@ -415,6 +545,27 @@ export function AdminStudents() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <QuickCreateStudentDialog
+        open={quickDialogOpen}
+        plans={plans}
+        onClose={() => setQuickDialogOpen(false)}
+        onSuccess={async (msg) => {
+          notify(msg);
+          await refreshStudents();
+        }}
+        onError={handleError}
+      />
+
+      <EditStudentDialog
+        student={editDialogStudent}
+        onClose={() => setEditDialogStudent(null)}
+        onSuccess={async (msg) => {
+          notify(msg);
+          await refreshStudents();
+        }}
+        onError={handleError}
+      />
 
       <Snackbar
         open={snackbar.open}

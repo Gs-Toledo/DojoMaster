@@ -16,6 +16,7 @@ public sealed class Subscription
     public decimal FinePercent { get; set; } = 2.0m;
     public decimal InterestPercentMonth { get; set; } = 1.0m;
     public SubscriptionStatus Status { get; set; } = SubscriptionStatus.Active;
+    public DateTime? CanceledAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public Academy? Academy { get; set; }
