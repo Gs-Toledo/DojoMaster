@@ -430,6 +430,7 @@ export interface BillingNotificationRuleDto {
   daysOffset: number;
   templateName: string;
   isActive: boolean;
+  messageTemplate?: string | null;
 }
 
 export interface UpsertNotificationRuleItem {
@@ -437,6 +438,7 @@ export interface UpsertNotificationRuleItem {
   daysOffset: number;
   templateName: string;
   isActive: boolean;
+  messageTemplate?: string | null;
 }
 
 export interface UpsertNotificationRulesRequest {
