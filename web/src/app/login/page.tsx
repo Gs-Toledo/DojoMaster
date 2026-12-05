@@ -99,7 +99,11 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const user = await login(selectedAcademy.slug, cleanedIdentifier, cleanedPassword);
-      router.replace(getRoleHomePath(user.role));
+      if (user.mustChangePassword) {
+        router.replace('/primeiro-acesso');
+      } else {
+        router.replace(getRoleHomePath(user.role));
+      }
     } catch (error) {
       if (error instanceof ApiClientError) {
         setErrorMessage(translateApiError(error.errorCode, error.apiMessage));

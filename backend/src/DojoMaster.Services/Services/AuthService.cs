@@ -33,6 +33,10 @@ public interface IAuthService
     Task<ServiceResult<MessageResponse>> ResetPasswordAsync(
         ResetPasswordRequest request,
         CancellationToken ct = default);
+
+    Task<ServiceResult<AuthTokenResponse>> ChangeInitialPasswordAsync(
+        ChangeInitialPasswordRequest request,
+        CancellationToken ct = default);
 }
 
 public sealed class AuthService(
@@ -312,12 +316,66 @@ public sealed class AuthService(
 
         resetToken.UsedAtUtc = now;
         resetToken.User.PasswordHash = BCrypt.Net.BCrypt.HashPassword(sanitizedPassword);
+        resetToken.User.MustChangePassword = false;
+        resetToken.User.PasswordChangedAtUtc = now;
 
         await unitOfWork.SaveChangesAsync(ct);
         await refreshTokenRepository.RevokeAllByUserIdAsync(resetToken.UserId, now, ct);
 
         return ServiceResult<MessageResponse>.Ok(
             new MessageResponse("Senha redefinida com sucesso. Faça login com sua nova senha."));
+    }
+
+    public async Task<ServiceResult<AuthTokenResponse>> ChangeInitialPasswordAsync(
+        ChangeInitialPasswordRequest request,
+        CancellationToken ct = default)
+    {
+        if (tenantContext.UserId is not Guid userId || tenantContext.AcademyId is not Guid academyId)
+        {
+            return ServiceResult<AuthTokenResponse>.UnauthorizedEmpty();
+        }
+
+        var user = await userRepository.GetByIdAndAcademyAsync(userId, academyId, ct);
+        if (user is null || !user.IsActive)
+        {
+            return ServiceResult<AuthTokenResponse>.UnauthorizedEmpty();
+        }
+
+        var sanitizedCurrent = SanitizeInput(request.CurrentPassword);
+        var sanitizedNew = SanitizeInput(request.NewPassword);
+
+        if (string.IsNullOrEmpty(sanitizedCurrent)
+            || !BCrypt.Net.BCrypt.Verify(sanitizedCurrent, user.PasswordHash))
+        {
+            return ServiceResult<AuthTokenResponse>.BadRequest(
+                "INVALID_CURRENT_PASSWORD",
+                "A senha atual informada está incorreta.");
+        }
+
+        var (isValidPassword, errorCode, errorMessage) = PasswordPolicy.ValidateStrongPassword(sanitizedNew);
+        if (!isValidPassword)
+        {
+            return ServiceResult<AuthTokenResponse>.BadRequest(errorCode!, errorMessage!);
+        }
+
+        if (string.Equals(sanitizedCurrent, sanitizedNew, StringComparison.Ordinal)
+            || BCrypt.Net.BCrypt.Verify(sanitizedNew, user.PasswordHash))
+        {
+            return ServiceResult<AuthTokenResponse>.BadRequest(
+                "PASSWORD_REUSE_NOT_ALLOWED",
+                "A nova senha deve ser diferente da senha temporária atual.");
+        }
+
+        var now = DateTime.UtcNow;
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(sanitizedNew);
+        user.MustChangePassword = false;
+        user.PasswordChangedAtUtc = now;
+
+        await unitOfWork.SaveChangesAsync(ct);
+        await refreshTokenRepository.RevokeAllByUserIdAsync(user.Id, now, ct);
+
+        var newTokens = await tokenService.IssueTokensAsync(user, ct);
+        return ServiceResult<AuthTokenResponse>.Ok(newTokens);
     }
 
     private static string HashToken(string rawToken)
@@ -335,5 +393,6 @@ public sealed class AuthService(
             user.Role.ToString(),
             user.FullName,
             user.PhoneWhatsapp,
-            user.AvatarUrl);
+            user.AvatarUrl,
+            user.MustChangePassword);
 }

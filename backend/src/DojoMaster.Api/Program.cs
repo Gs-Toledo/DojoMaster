@@ -118,6 +118,7 @@ app.UseCors("WebApp");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<MustChangePasswordMiddleware>();
 
 app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
 {

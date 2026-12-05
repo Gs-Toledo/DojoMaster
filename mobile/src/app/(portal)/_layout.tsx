@@ -14,5 +14,9 @@ export default function PortalLayout() {
     return <Redirect href={'/login' as Href} />;
   }
 
+  if (user.mustChangePassword) {
+    return <Redirect href={'/primeiro-acesso' as Href} />;
+  }
+
   return <Stack screenOptions={{ headerShown: false }} />;
 }
