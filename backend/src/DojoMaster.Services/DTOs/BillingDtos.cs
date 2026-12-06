@@ -41,7 +41,8 @@ public sealed record InvoiceDto(
     string? PixCopyPaste,
     DateTime? PaidAtUtc,
     string? ManualPaymentMethod,
-    string? CanceledReason);
+    string? CanceledReason,
+    string? Description = null);
 
 public sealed record SubscriptionDto(
     Guid Id,
@@ -67,6 +68,24 @@ public sealed record CreateSubscriptionRequest(
     int DueDay,
     DateOnly? FirstDueDate,
     string? CreditCardToken);
+
+public sealed record UpdateSubscriptionRequest(
+    Guid? PlanId = null,
+    PaymentMethodPreference? PaymentMethod = null,
+    int? DueDay = null,
+    int? DiscountCents = null,
+    string? CreditCardToken = null);
+
+public sealed record CancelSubscriptionRequest(
+    string? Reason = null,
+    bool CancelOpenInvoices = true);
+
+public sealed record CreateStandaloneInvoiceRequest(
+    Guid StudentId,
+    int AmountCents,
+    DateOnly DueDate,
+    PaymentMethodPreference PaymentMethod,
+    string Description);
 
 public sealed record ManualPayInvoiceRequest(
     string PaymentMethod,

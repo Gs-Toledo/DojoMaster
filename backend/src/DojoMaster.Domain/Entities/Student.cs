@@ -25,6 +25,7 @@ public sealed class Student
     public string? OtherModalityName { get; set; }
 
     public StudentStatus Status { get; set; } = StudentStatus.Active;
+    public bool IsExempt { get; set; }
     public DateTime? InactivatedAtUtc { get; set; }
     public DateTime? DeletionRequestedAtUtc { get; set; }
     public DateTime? AnonymizedAtUtc { get; set; }

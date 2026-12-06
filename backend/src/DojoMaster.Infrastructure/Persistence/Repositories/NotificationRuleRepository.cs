@@ -38,6 +38,7 @@ public sealed class NotificationRuleRepository(AppDbContext db) : INotificationR
             {
                 current.DaysOffset = incoming.DaysOffset;
                 current.TemplateName = incoming.TemplateName;
+                current.MessageTemplate = incoming.MessageTemplate;
                 current.IsActive = incoming.IsActive;
             }
             else
