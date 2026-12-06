@@ -80,6 +80,32 @@ export interface CurrentUserDto {
   fullName?: string | null;
   phoneWhatsapp?: string | null;
   avatarUrl?: string | null;
+  mustChangePassword?: boolean;
+}
+
+export interface ChangeInitialPasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface StudentImportRowResultDto {
+  rowNumber: number;
+  fullName: string;
+  email: string | null;
+  cpf: string | null;
+  status: 'Valid' | 'Duplicate' | 'Error' | 'Imported' | string;
+  errors: string[];
+  temporaryPassword?: string | null;
+}
+
+export interface StudentImportResultDto {
+  dryRun: boolean;
+  totalRows: number;
+  validCount: number;
+  skippedDuplicateCount: number;
+  errorCount: number;
+  importedCount: number;
+  rows: StudentImportRowResultDto[];
 }
 
 export interface UpdateProfileRequest {

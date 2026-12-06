@@ -104,7 +104,8 @@ public sealed class JwtTokenService(
             new Claim("sub", user.Id.ToString()),
             new Claim("academy_id", user.AcademyId.ToString()),
             new Claim("role", user.Role.ToString()),
-            new Claim("email", user.Email)
+            new Claim("email", user.Email),
+            new Claim("must_change_password", user.MustChangePassword ? "true" : "false")
         };
 
         var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Key));

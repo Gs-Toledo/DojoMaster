@@ -71,7 +71,11 @@
     "confirmPasswordLabel": "Confirmar nova senha",
     "passwordMismatch": "As senhas informadas não conferem.",
     "resetPasswordSubmit": "Redefinir senha",
-    "invalidResetLink": "Link de recuperação inválido ou incompleto. Solicite um novo link."
+    "invalidResetLink": "Link de recuperação inválido ou incompleto. Solicite um novo link.",
+    "firstAccessTitle": "Primeiro acesso — Crie sua senha",
+    "firstAccessSubtitle": "Por segurança, substitua sua senha temporária por uma senha pessoal (mínimo 8 caracteres com letras e números).",
+    "currentTempPasswordLabel": "Senha temporária atual",
+    "firstAccessSubmit": "Atualizar senha e entrar"
   },
   "errors": {
     "FORBIDDEN": "Você não tem permissão para acessar este recurso.",
@@ -79,6 +83,10 @@
     "INVALID_CURRENT_PASSWORD": "A senha atual informada está incorreta.",
     "PASSWORD_TOO_SHORT": "A nova senha deve ter pelo menos 6 caracteres.",
     "PASSWORD_POLICY_VIOLATION": "A nova senha deve ter pelo menos 8 caracteres, incluindo letras e números.",
+    "PASSWORD_CHANGE_REQUIRED": "É necessário alterar sua senha inicial antes de continuar.",
+    "PASSWORD_REUSE_NOT_ALLOWED": "A nova senha deve ser diferente da senha temporária atual.",
+    "INVALID_EXCEL_FILE": "Arquivo Excel (.xlsx) inválido ou corrompido.",
+    "FILE_TOO_LARGE": "O arquivo excede o limite máximo permitido (5 MB).",
     "INVALID_OR_EXPIRED_RESET_TOKEN": "O link de recuperação de senha é inválido ou expirou.",
     "RATE_LIMIT_EXCEEDED": "Muitas tentativas em sequência. Aguarde alguns instantes e tente novamente.",
     "BOOTSTRAP_DISABLED": "O bootstrap administrativo não está habilitado neste ambiente.",

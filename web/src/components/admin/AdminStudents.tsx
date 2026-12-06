@@ -31,7 +31,9 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { StudentExcelImportDialog } from '@/components/admin/StudentExcelImportDialog';
 import {
   EditStudentDialog,
   QuickCreateStudentDialog,
@@ -64,6 +66,7 @@ export function AdminStudents() {
   const [reviewValidUntil, setReviewValidUntil] = useState('');
 
   const [quickDialogOpen, setQuickDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [editDialogStudent, setEditDialogStudent] = useState<StudentDetailDto | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
@@ -207,13 +210,22 @@ export function AdminStudents() {
         sx={{ mb: 3 }}
       >
         <Typography variant="h4">{t('admin.students.title')}</Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => setQuickDialogOpen(true)}
-        >
-          Cadastro rápido
-        </Button>
+        <Stack direction="row" spacing={1.5}>
+          <Button
+            variant="outlined"
+            startIcon={<UploadFileIcon />}
+            onClick={() => setImportDialogOpen(true)}
+          >
+            Importar Excel
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => setQuickDialogOpen(true)}
+          >
+            Cadastro rápido
+          </Button>
+        </Stack>
       </Stack>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>
@@ -561,6 +573,16 @@ export function AdminStudents() {
         student={editDialogStudent}
         onClose={() => setEditDialogStudent(null)}
         onSuccess={async (msg) => {
+          notify(msg);
+          await refreshStudents();
+        }}
+        onError={handleError}
+      />
+
+      <StudentExcelImportDialog
+        open={importDialogOpen}
+        onClose={() => setImportDialogOpen(false)}
+        onImported={async (msg) => {
           notify(msg);
           await refreshStudents();
         }}
