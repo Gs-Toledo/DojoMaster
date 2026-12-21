@@ -57,6 +57,7 @@ builder.Services.AddCors(options =>
             .WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
+            .WithExposedHeaders("X-Total-Count", "X-Page", "X-Page-Size")
             .AllowCredentials();
     });
 });

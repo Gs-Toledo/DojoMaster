@@ -153,12 +153,22 @@ public sealed class BillingNotificationService(
                     "Nome do template WhatsApp é obrigatório e deve ter no máximo 120 caracteres.");
             }
 
+            if (item.MessageTemplate is not null && item.MessageTemplate.Trim().Length > 1024)
+            {
+                return ServiceResult<List<BillingNotificationRuleDto>>.BadRequest(
+                    "INVALID_REQUEST",
+                    "Texto do template WhatsApp deve ter no máximo 1024 caracteres.");
+            }
+
             entities.Add(new BillingNotificationRule
             {
                 AcademyId = academyId,
                 TriggerType = triggerType,
                 DaysOffset = item.DaysOffset,
                 TemplateName = item.TemplateName.Trim(),
+                MessageTemplate = string.IsNullOrWhiteSpace(item.MessageTemplate)
+                    ? null
+                    : item.MessageTemplate.Trim(),
                 IsActive = item.IsActive
             });
         }
@@ -545,7 +555,8 @@ public sealed class BillingNotificationService(
             rule.TriggerType.ToString(),
             rule.DaysOffset,
             rule.TemplateName,
-            rule.IsActive);
+            rule.IsActive,
+            rule.MessageTemplate);
 
     private static NotificationLogDto ToDto(NotificationLog log) =>
         new(

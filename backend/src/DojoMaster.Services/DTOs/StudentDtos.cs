@@ -105,7 +105,43 @@ public sealed record StudentDetailDto(
     bool IsUpToDate = true,
     int OpenInvoicesCount = 0,
     int OverdueInvoicesCount = 0,
-    IReadOnlyList<InvoiceDto>? OpenInvoices = null);
+    IReadOnlyList<InvoiceDto>? OpenInvoices = null,
+    bool IsExempt = false);
+
+public sealed record UpdateStudentRequest(
+    string? FullName = null,
+    string? Email = null,
+    string? Phone = null,
+    DateOnly? BirthDate = null,
+    Sex? Sex = null,
+    PlanType? PlanType = null,
+    PaymentMethodPreference? PaymentMethod = null,
+    bool? IsExempt = null,
+    IReadOnlyList<Guid>? ModalityIds = null);
+
+public sealed record QuickCreateStudentRequest(
+    string FullName,
+    string? Cpf,
+    DateOnly BirthDate,
+    Sex Sex,
+    string? Email,
+    string? Phone,
+    bool IsExempt = false,
+    IReadOnlyList<Guid>? ModalityIds = null,
+    Guid? PlanId = null,
+    PaymentMethodPreference? PaymentMethod = null,
+    int? DueDay = null,
+    int DiscountCents = 0);
+
+public sealed record QuickCreateStudentResponse(
+    StudentDetailDto Student,
+    string? TemporaryPassword);
+
+public sealed record PagedResult<T>(
+    IReadOnlyList<T> Items,
+    int TotalCount,
+    int Page,
+    int PageSize);
 
 public sealed record UpdateStudentTeachersRequest(IReadOnlyList<Guid> TeacherIds);
 

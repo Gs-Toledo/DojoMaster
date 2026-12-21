@@ -26,4 +26,24 @@ public sealed class SubscriptionsController(ISubscriptionService subscriptionSer
         var result = await subscriptionService.ListAsync(studentId, cancellationToken);
         return FromResult(result);
     }
+
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> Update(
+        Guid id,
+        [FromBody] UpdateSubscriptionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await subscriptionService.UpdateAsync(id, request, cancellationToken);
+        return FromResult(result);
+    }
+
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<IActionResult> Cancel(
+        Guid id,
+        [FromBody] CancelSubscriptionRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var result = await subscriptionService.CancelAsync(id, request, cancellationToken);
+        return FromResult(result);
+    }
 }

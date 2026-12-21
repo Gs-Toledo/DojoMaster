@@ -24,6 +24,7 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  TablePagination,
   TableRow,
   Tabs,
   TextField,
@@ -31,6 +32,10 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  EditSubscriptionDialog,
+  StandaloneInvoiceDialog,
+} from '@/components/admin/StandaloneInvoiceAndSubDialogs';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   formatBrlFromCents,
@@ -92,6 +97,13 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
   const [waiveInvoice, setWaiveInvoice] = useState<InvoiceDto | null>(null);
   const [waiveReason, setWaiveReason] = useState('');
   const [resendInvoiceId, setResendInvoiceId] = useState<string | null>(null);
+  const [standaloneOpen, setStandaloneOpen] = useState(false);
+  const [editingSub, setEditingSub] = useState<SubscriptionDto | null>(null);
+  const [cancelingSub, setCancelingSub] = useState<SubscriptionDto | null>(null);
+  const [invoiceSearch, setInvoiceSearch] = useState('');
+  const [invoiceMonthFilter, setInvoiceMonthFilter] = useState('');
+  const [invoicePage, setInvoicePage] = useState(0);
+  const [invoiceRowsPerPage, setInvoiceRowsPerPage] = useState(10);
   const [isBusy, setIsBusy] = useState(false);
 
   const { data: plans = [], isLoading: loadingPlans } = useQuery<PlanDto[]>({
@@ -129,6 +141,25 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
         ? translateApiError(err.errorCode, err.apiMessage)
         : t('errors.UNKNOWN_ERROR');
     notify(msg, 'error');
+  };
+
+  const handleConfirmCancelSub = async () => {
+    if (!cancelingSub) return;
+    setIsBusy(true);
+    try {
+      await apiClient.post(`/api/subscriptions/${cancelingSub.id}/cancel`, {
+        reason: 'Assinatura cancelada pelo administrador',
+        cancelOpenInvoices: true,
+      });
+      setCancelingSub(null);
+      notify('Assinatura cancelada com sucesso.');
+      await queryClient.invalidateQueries({ queryKey: queryKeys.adminSubscriptions });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'invoices'] });
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   const openCreatePlan = () => {
@@ -354,12 +385,14 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
                         <TableCell>{t('admin.dashboard.colAmount')}</TableCell>
                         <TableCell>{t('admin.billing.dueDay')}</TableCell>
                         <TableCell>{t('admin.dashboard.colStatus')}</TableCell>
+                        <TableCell align="right">{t('admin.students.colActions')}</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
                       {subscriptions.map((sub) => {
                         const studentName =
                           students.find((s) => s.id === sub.studentId)?.fullName ?? sub.studentId;
+                        const isActiveSub = sub.status === 'Active';
                         return (
                           <TableRow key={sub.id} hover>
                             <TableCell>{studentName}</TableCell>
@@ -367,7 +400,32 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
                             <TableCell>{formatBrlFromCents(sub.netAmountCents)}</TableCell>
                             <TableCell>{sub.dueDay}</TableCell>
                             <TableCell>
-                              <Chip size="small" label={sub.status} />
+                              <Chip
+                                size="small"
+                                color={isActiveSub ? 'success' : 'default'}
+                                label={sub.status}
+                              />
+                            </TableCell>
+                            <TableCell align="right">
+                              {isActiveSub && (
+                                <Stack direction="row" spacing={0.75} justifyContent="flex-end">
+                                  <Button
+                                    size="small"
+                                    variant="outlined"
+                                    onClick={() => setEditingSub(sub)}
+                                  >
+                                    {t('common.edit')}
+                                  </Button>
+                                  <Button
+                                    size="small"
+                                    variant="outlined"
+                                    color="error"
+                                    onClick={() => setCancelingSub(sub)}
+                                  >
+                                    Cancelar
+                                  </Button>
+                                </Stack>
+                              )}
                             </TableCell>
                           </TableRow>
                         );
@@ -379,51 +437,114 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
             </Stack>
           )}
 
-          {tab === 2 && (
+          {tab === 2 && (() => {
+            const filteredInvoices = invoices.filter((inv) => {
+              if (invoiceMonthFilter && !inv.dueDate.startsWith(invoiceMonthFilter)) {
+                return false;
+              }
+              if (!invoiceSearch.trim()) {
+                return true;
+              }
+              const q = invoiceSearch.trim().toLowerCase();
+              const studentName =
+                students.find((s) => s.id === inv.studentId)?.fullName.toLowerCase() ?? '';
+              return (
+                studentName.includes(q) ||
+                (inv.description?.toLowerCase().includes(q) ?? false)
+              );
+            });
+            const pagedInvoices = filteredInvoices.slice(
+              invoicePage * invoiceRowsPerPage,
+              invoicePage * invoiceRowsPerPage + invoiceRowsPerPage
+            );
+
+            return (
             <Stack spacing={2}>
-              <FormControl size="small" sx={{ maxWidth: 220 }}>
-                <InputLabel id="invoice-status-filter-label">
-                  {t('admin.billing.filterStatus')}
-                </InputLabel>
-                <Select
-                  labelId="invoice-status-filter-label"
-                  label={t('admin.billing.filterStatus')}
-                  value={invoiceStatusFilter}
-                  onChange={(e) => setInvoiceStatusFilter(e.target.value)}
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={2}
+                justifyContent="space-between"
+                alignItems={{ sm: 'center' }}
+              >
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  <FormControl size="small" sx={{ minWidth: 180 }}>
+                    <InputLabel id="invoice-status-filter-label">
+                      {t('admin.billing.filterStatus')}
+                    </InputLabel>
+                    <Select
+                      labelId="invoice-status-filter-label"
+                      label={t('admin.billing.filterStatus')}
+                      value={invoiceStatusFilter}
+                      onChange={(e) => {
+                        setInvoiceStatusFilter(e.target.value);
+                        setInvoicePage(0);
+                      }}
+                    >
+                      <MenuItem value="All">{t('admin.billing.filterAll')}</MenuItem>
+                      <MenuItem value="Pending">{t('portal.financial.invoiceStatus.Pending')}</MenuItem>
+                      <MenuItem value="Overdue">{t('portal.financial.invoiceStatus.Overdue')}</MenuItem>
+                      <MenuItem value="Paid">{t('portal.financial.invoiceStatus.Paid')}</MenuItem>
+                      <MenuItem value="Waived">{t('portal.financial.invoiceStatus.Waived')}</MenuItem>
+                      <MenuItem value="Canceled">
+                        {t('portal.financial.invoiceStatus.Canceled')}
+                      </MenuItem>
+                    </Select>
+                  </FormControl>
+                  <TextField
+                    size="small"
+                    type="month"
+                    label="Mês de vencimento"
+                    value={invoiceMonthFilter}
+                    onChange={(e) => {
+                      setInvoiceMonthFilter(e.target.value);
+                      setInvoicePage(0);
+                    }}
+                    slotProps={{ inputLabel: { shrink: true } }}
+                  />
+                  <TextField
+                    size="small"
+                    label="Buscar aluno ou descrição"
+                    value={invoiceSearch}
+                    onChange={(e) => {
+                      setInvoiceSearch(e.target.value);
+                      setInvoicePage(0);
+                    }}
+                  />
+                </Stack>
+                <Button
+                  variant="contained"
+                  startIcon={<AddIcon />}
+                  onClick={() => setStandaloneOpen(true)}
                 >
-                  <MenuItem value="All">{t('admin.billing.filterAll')}</MenuItem>
-                  <MenuItem value="Pending">{t('portal.financial.invoiceStatus.Pending')}</MenuItem>
-                  <MenuItem value="Overdue">{t('portal.financial.invoiceStatus.Overdue')}</MenuItem>
-                  <MenuItem value="Paid">{t('portal.financial.invoiceStatus.Paid')}</MenuItem>
-                  <MenuItem value="Waived">{t('portal.financial.invoiceStatus.Waived')}</MenuItem>
-                  <MenuItem value="Canceled">
-                    {t('portal.financial.invoiceStatus.Canceled')}
-                  </MenuItem>
-                </Select>
-              </FormControl>
+                  Cobrança avulsa
+                </Button>
+              </Stack>
 
               {loadingInvoices ? (
                 <CircularProgress />
-              ) : invoices.length === 0 ? (
+              ) : filteredInvoices.length === 0 ? (
                 <Alert severity="info">{t('admin.billing.noInvoices')}</Alert>
               ) : (
-                <TableContainer component={Paper} variant="outlined">
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>{t('admin.dashboard.colDueDate')}</TableCell>
-                        <TableCell>{t('admin.dashboard.colAmount')}</TableCell>
-                        <TableCell>{t('admin.dashboard.colStatus')}</TableCell>
-                        <TableCell align="right">{t('admin.students.colActions')}</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {invoices.map((inv) => {
-                        const isOpen = inv.status === 'Pending' || inv.status === 'Overdue';
-                        return (
-                          <TableRow key={inv.id} hover>
-                            <TableCell>{formatPtBrDate(inv.dueDate)}</TableCell>
-                            <TableCell>{formatBrlFromCents(inv.amountCents)}</TableCell>
+                <Paper variant="outlined">
+                  <TableContainer>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>{t('admin.dashboard.colDueDate')}</TableCell>
+                          <TableCell>Descrição</TableCell>
+                          <TableCell>{t('admin.dashboard.colAmount')}</TableCell>
+                          <TableCell>{t('admin.dashboard.colStatus')}</TableCell>
+                          <TableCell align="right">{t('admin.students.colActions')}</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {pagedInvoices.map((inv) => {
+                          const isOpen = inv.status === 'Pending' || inv.status === 'Overdue';
+                          return (
+                            <TableRow key={inv.id} hover>
+                              <TableCell>{formatPtBrDate(inv.dueDate)}</TableCell>
+                              <TableCell>{inv.description || 'Mensalidade'}</TableCell>
+                              <TableCell>{formatBrlFromCents(inv.amountCents)}</TableCell>
                             <TableCell>
                               <Chip
                                 size="small"
@@ -479,9 +600,24 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
                     </TableBody>
                   </Table>
                 </TableContainer>
+                  <TablePagination
+                    component="div"
+                    count={filteredInvoices.length}
+                    page={invoicePage}
+                    onPageChange={(_e, nextPage) => setInvoicePage(nextPage)}
+                    rowsPerPage={invoiceRowsPerPage}
+                    onRowsPerPageChange={(e) => {
+                      setInvoiceRowsPerPage(Number.parseInt(e.target.value, 10));
+                      setInvoicePage(0);
+                    }}
+                    rowsPerPageOptions={[10, 25, 50]}
+                    labelRowsPerPage="Por página"
+                  />
+                </Paper>
               )}
             </Stack>
-          )}
+            );
+          })()}
         </Box>
       </Paper>
 
@@ -709,6 +845,39 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
         isLoading={isBusy}
         onCancel={() => setResendInvoiceId(null)}
         onConfirm={handleConfirmResendWhatsapp}
+      />
+
+      <ConfirmDialog
+        open={Boolean(cancelingSub)}
+        title="Cancelar assinatura?"
+        description="A assinatura será cancelada e todas as faturas em aberto vinculadas a ela também serão canceladas."
+        confirmLabel="Cancelar assinatura"
+        confirmColor="error"
+        isLoading={isBusy}
+        onCancel={() => setCancelingSub(null)}
+        onConfirm={handleConfirmCancelSub}
+      />
+
+      <StandaloneInvoiceDialog
+        open={standaloneOpen}
+        students={students}
+        onClose={() => setStandaloneOpen(false)}
+        onSuccess={async (msg) => {
+          notify(msg);
+          await queryClient.invalidateQueries({ queryKey: ['admin', 'invoices'] });
+        }}
+        onError={handleError}
+      />
+
+      <EditSubscriptionDialog
+        subscription={editingSub}
+        plans={plans}
+        onClose={() => setEditingSub(null)}
+        onSuccess={async (msg) => {
+          notify(msg);
+          await queryClient.invalidateQueries({ queryKey: queryKeys.adminSubscriptions });
+        }}
+        onError={handleError}
       />
 
       <Snackbar

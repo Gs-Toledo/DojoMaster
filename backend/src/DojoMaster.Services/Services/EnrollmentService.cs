@@ -673,7 +673,8 @@ public sealed class EnrollmentService(
             presignedCertUrl,
             modalities,
             teachers,
-            activeComorbidities);
+            activeComorbidities,
+            IsExempt: student.IsExempt);
     }
 
     public static string? NormalizeEmail(string? email) =>

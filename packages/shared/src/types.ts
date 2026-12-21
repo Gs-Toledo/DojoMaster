@@ -224,6 +224,7 @@ export interface InvoiceDto {
   paidAtUtc: string | null;
   manualPaymentMethod: string | null;
   canceledReason: string | null;
+  description?: string | null;
 }
 
 export interface StudentFinancialSummaryDto {
@@ -275,6 +276,60 @@ export interface StudentDetailDto {
   openInvoicesCount: number;
   overdueInvoicesCount: number;
   openInvoices?: InvoiceDto[] | null;
+  isExempt?: boolean;
+}
+
+export interface UpdateStudentRequest {
+  fullName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  birthDate?: string | null;
+  sex?: Sex | null;
+  planType?: PlanType | null;
+  paymentMethod?: PaymentMethodPreference | null;
+  isExempt?: boolean | null;
+  modalityIds?: string[] | null;
+}
+
+export interface QuickCreateStudentRequest {
+  fullName: string;
+  cpf?: string | null;
+  birthDate: string;
+  sex: Sex;
+  email?: string | null;
+  phone?: string | null;
+  isExempt?: boolean;
+  modalityIds?: string[] | null;
+  planId?: string | null;
+  paymentMethod?: PaymentMethodPreference | null;
+  dueDay?: number | null;
+  discountCents?: number;
+}
+
+export interface QuickCreateStudentResponse {
+  student: StudentDetailDto;
+  temporaryPassword?: string | null;
+}
+
+export interface UpdateSubscriptionRequest {
+  planId?: string | null;
+  paymentMethod?: PaymentMethodPreference | null;
+  dueDay?: number | null;
+  discountCents?: number | null;
+  creditCardToken?: string | null;
+}
+
+export interface CancelSubscriptionRequest {
+  reason?: string | null;
+  cancelOpenInvoices?: boolean;
+}
+
+export interface CreateStandaloneInvoiceRequest {
+  studentId: string;
+  amountCents: number;
+  dueDate: string;
+  paymentMethod: PaymentMethodPreference;
+  description: string;
 }
 
 export type MemberProfileDto = StudentDetailDto;
@@ -375,6 +430,7 @@ export interface BillingNotificationRuleDto {
   daysOffset: number;
   templateName: string;
   isActive: boolean;
+  messageTemplate?: string | null;
 }
 
 export interface UpsertNotificationRuleItem {
@@ -382,6 +438,7 @@ export interface UpsertNotificationRuleItem {
   daysOffset: number;
   templateName: string;
   isActive: boolean;
+  messageTemplate?: string | null;
 }
 
 export interface UpsertNotificationRulesRequest {

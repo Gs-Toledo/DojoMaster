@@ -15,6 +15,8 @@ public sealed class User
     public string PasswordHash { get; set; } = string.Empty;
     public UserRole Role { get; set; } = UserRole.Member;
     public bool IsActive { get; set; } = true;
+    public bool MustChangePassword { get; set; }
+    public DateTime? PasswordChangedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public Academy? Academy { get; set; }

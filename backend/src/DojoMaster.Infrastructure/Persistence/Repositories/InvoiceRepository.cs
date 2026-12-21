@@ -10,9 +10,14 @@ public sealed class InvoiceRepository(AppDbContext db) : IInvoiceRepository
     public Task<List<Invoice>> ListFilteredNoTrackingAsync(
         Guid? studentId,
         InvoiceStatus? status,
+        int? month = null,
+        int? year = null,
+        string? search = null,
         CancellationToken ct = default)
     {
-        IQueryable<Invoice> query = db.Invoices.AsNoTracking();
+        IQueryable<Invoice> query = db.Invoices
+            .AsNoTracking()
+            .Include(i => i.Student);
 
         if (studentId.HasValue)
         {
@@ -26,11 +31,38 @@ public sealed class InvoiceRepository(AppDbContext db) : IInvoiceRepository
             query = query.Where(i => i.Status == filterStatus);
         }
 
+        if (year.HasValue && month.HasValue)
+        {
+            var firstDay = new DateOnly(year.Value, month.Value, 1);
+            var lastDay = firstDay.AddMonths(1).AddDays(-1);
+            query = query.Where(i => i.DueDate >= firstDay && i.DueDate <= lastDay);
+        }
+        else if (year.HasValue)
+        {
+            var firstDay = new DateOnly(year.Value, 1, 1);
+            var lastDay = new DateOnly(year.Value, 12, 31);
+            query = query.Where(i => i.DueDate >= firstDay && i.DueDate <= lastDay);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            query = query.Where(i =>
+                (i.Description != null && i.Description.ToLower().Contains(term))
+                || (i.Student != null && i.Student.FullName.ToLower().Contains(term)));
+        }
+
         return query
             .OrderBy(i => i.DueDate)
             .ThenByDescending(i => i.CreatedAtUtc)
             .ToListAsync(ct);
     }
+
+    public Task<List<Invoice>> ListOpenBySubscriptionIdAsync(Guid subscriptionId, CancellationToken ct = default) =>
+        db.Invoices
+            .Where(i => i.SubscriptionId == subscriptionId
+                && (i.Status == InvoiceStatus.Pending || i.Status == InvoiceStatus.Overdue))
+            .ToListAsync(ct);
 
     public Task<Invoice?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         db.Invoices.FirstOrDefaultAsync(i => i.Id == id, ct);
@@ -59,6 +91,7 @@ public sealed class InvoiceRepository(AppDbContext db) : IInvoiceRepository
                 && i.DueDate == targetDueDate
                 && (i.Status == InvoiceStatus.Pending || i.Status == InvoiceStatus.Overdue)
                 && i.Student != null
+                && !i.Student.IsExempt
                 && i.Student.Status != StudentStatus.Anonymized)
             .ToListAsync(ct);
 
@@ -67,6 +100,14 @@ public sealed class InvoiceRepository(AppDbContext db) : IInvoiceRepository
         CancellationToken ct = default) =>
         db.Invoices
             .Where(i => i.StudentId == studentId && i.Status == InvoiceStatus.Pending)
+            .ToListAsync(ct);
+
+    public Task<List<Invoice>> ListOpenByStudentIdAsync(
+        Guid studentId,
+        CancellationToken ct = default) =>
+        db.Invoices
+            .Where(i => i.StudentId == studentId
+                && (i.Status == InvoiceStatus.Pending || i.Status == InvoiceStatus.Overdue))
             .ToListAsync(ct);
 
     public Task<List<Invoice>> ListPendingByStudentIdIgnoreFiltersAsync(
