@@ -1,3 +1,4 @@
+using DojoMaster.Infrastructure.Email;
 using DojoMaster.Infrastructure.Gateways;
 using DojoMaster.Infrastructure.Pdf;
 using DojoMaster.Infrastructure.Persistence;
@@ -31,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IAcademyRepository, AcademyRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
         services.AddScoped<IModalityRepository, ModalityRepository>();
         services.AddScoped<ITeacherRepository, TeacherRepository>();
         services.AddScoped<IStudentRepository, StudentRepository>();
@@ -71,7 +73,39 @@ public static class DependencyInjection
             services.AddSingleton<IWhatsAppClient>(sp => sp.GetRequiredService<FakeWhatsAppClient>());
         }
 
-        services.AddSingleton<IFileStorage, LocalFileStorage>();
+        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
+        services.AddHttpClient<ResendEmailSender>();
+        services.AddSingleton<FakeEmailSender>();
+        services.AddScoped<SmtpEmailSender>();
+
+        var emailProvider = configuration["Email:Provider"] ?? "Fake";
+        if (string.Equals(emailProvider, "Resend", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddScoped<IEmailSender>(sp => sp.GetRequiredService<ResendEmailSender>());
+        }
+        else if (string.Equals(emailProvider, "Smtp", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddScoped<IEmailSender>(sp => sp.GetRequiredService<SmtpEmailSender>());
+        }
+        else
+        {
+            services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<FakeEmailSender>());
+        }
+
+        services.Configure<S3StorageOptions>(configuration.GetSection(S3StorageOptions.SectionName));
+        services.AddHttpClient<S3CompatibleFileStorage>();
+        services.AddSingleton<LocalFileStorage>();
+
+        var storageProvider = configuration["Storage:Provider"] ?? "Local";
+        if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddScoped<IFileStorage>(sp => sp.GetRequiredService<S3CompatibleFileStorage>());
+        }
+        else
+        {
+            services.AddSingleton<IFileStorage>(sp => sp.GetRequiredService<LocalFileStorage>());
+        }
+
         services.AddSingleton<IEnrollmentPdfGenerator, QuestPdfEnrollmentPdfGenerator>();
         services.AddHostedService<RetentionPurgeWorker>();
         services.AddHostedService<BillingNotificationWorker>();

@@ -13,9 +13,40 @@ public sealed class InvoicesController(IInvoiceService invoiceService) : ApiCont
     public async Task<IActionResult> List(
         [FromQuery] Guid? studentId,
         [FromQuery] string? status,
+        [FromQuery] int? month,
+        [FromQuery] int? year,
+        [FromQuery] string? search,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
         CancellationToken cancellationToken)
     {
-        var result = await invoiceService.ListAsync(studentId, status, cancellationToken);
+        var result = await invoiceService.ListPagedAsync(
+            studentId,
+            status,
+            month,
+            year,
+            search,
+            page,
+            pageSize,
+            cancellationToken);
+
+        if (!result.IsSuccess)
+        {
+            return FromResult(result);
+        }
+
+        Response.Headers["X-Total-Count"] = result.Value!.TotalCount.ToString();
+        Response.Headers["X-Page"] = result.Value.Page.ToString();
+        Response.Headers["X-Page-Size"] = result.Value.PageSize.ToString();
+        return Ok(result.Value.Items);
+    }
+
+    [HttpPost("standalone")]
+    public async Task<IActionResult> CreateStandalone(
+        [FromBody] CreateStandaloneInvoiceRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await invoiceService.CreateStandaloneAsync(request, cancellationToken);
         return FromResult(result);
     }
 

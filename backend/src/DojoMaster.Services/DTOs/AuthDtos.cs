@@ -22,3 +22,13 @@ public sealed record UpdateProfileRequest(
     string? AvatarUrl,
     string? CurrentPassword = null,
     string? NewPassword = null);
+
+public sealed record ForgotPasswordRequest(
+    string AcademySlug,
+    string Identifier);
+
+public sealed record ResetPasswordRequest(
+    string Token,
+    string NewPassword);
+
+public sealed record MessageResponse(string Message);

@@ -23,11 +23,53 @@ public sealed class StudentsController(
         return FromResult(result);
     }
 
+    [HttpPost("/api/students/quick")]
+    [Authorize(Policy = "AdminOnly")]
+    public async Task<IActionResult> QuickCreate(
+        [FromBody] QuickCreateStudentRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await studentService.QuickCreateStudentAsync(request, cancellationToken);
+        return FromResult(result);
+    }
+
     [HttpGet("/api/students")]
     [Authorize(Policy = "AdminOnly")]
-    public async Task<IActionResult> List(CancellationToken cancellationToken)
+    public async Task<IActionResult> List(
+        [FromQuery] string? search,
+        [FromQuery] string? status,
+        [FromQuery] bool? isExempt,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken cancellationToken)
     {
-        var result = await studentService.ListStudentsAsync(cancellationToken);
+        var result = await studentService.ListStudentsPagedAsync(
+            search,
+            status,
+            isExempt,
+            page,
+            pageSize,
+            cancellationToken);
+
+        if (!result.IsSuccess)
+        {
+            return FromResult(result);
+        }
+
+        Response.Headers["X-Total-Count"] = result.Value!.TotalCount.ToString();
+        Response.Headers["X-Page"] = result.Value.Page.ToString();
+        Response.Headers["X-Page-Size"] = result.Value.PageSize.ToString();
+        return Ok(result.Value.Items);
+    }
+
+    [HttpPut("/api/students/{id:guid}")]
+    [Authorize(Policy = "AdminOnly")]
+    public async Task<IActionResult> Update(
+        Guid id,
+        [FromBody] UpdateStudentRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await studentService.UpdateStudentAsync(id, request, cancellationToken);
         return FromResult(result);
     }
 

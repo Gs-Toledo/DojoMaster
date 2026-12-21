@@ -34,4 +34,6 @@ public sealed class AcademyRepository(AppDbContext db) : IAcademyRepository
             .Where(a => a.Id == academyId)
             .Select(a => a.DefaultRetentionDays)
             .FirstOrDefaultAsync(ct);
+
+    public void Add(Academy academy) => db.Academies.Add(academy);
 }

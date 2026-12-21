@@ -1,8 +1,11 @@
+using System.Security.Cryptography;
+using System.Text;
 using DojoMaster.Domain.Entities;
 using DojoMaster.Services.Abstractions;
 using DojoMaster.Services.Abstractions.Repositories;
 using DojoMaster.Services.Common;
 using DojoMaster.Services.DTOs;
+using Microsoft.Extensions.Configuration;
 
 namespace DojoMaster.Services.Services;
 
@@ -22,6 +25,14 @@ public interface IAuthService
     Task<ServiceResult<CurrentUserDto>> UpdateProfileAsync(
         UpdateProfileRequest request,
         CancellationToken ct = default);
+
+    Task<ServiceResult<MessageResponse>> ForgotPasswordAsync(
+        ForgotPasswordRequest request,
+        CancellationToken ct = default);
+
+    Task<ServiceResult<MessageResponse>> ResetPasswordAsync(
+        ResetPasswordRequest request,
+        CancellationToken ct = default);
 }
 
 public sealed class AuthService(
@@ -29,20 +40,16 @@ public sealed class AuthService(
     IAcademyRepository academyRepository,
     IUserRepository userRepository,
     IJwtTokenService tokenService,
+    IRefreshTokenRepository refreshTokenRepository,
+    IPasswordResetTokenRepository passwordResetTokenRepository,
+    IEmailSender emailSender,
+    IConfiguration configuration,
     IUnitOfWork unitOfWork) : IAuthService
 {
-    private static string SanitizeInput(string? raw)
-    {
-        if (string.IsNullOrEmpty(raw))
-        {
-            return string.Empty;
-        }
+    private const string GenericForgotPasswordMessage =
+        "Se os dados informados corresponderem a uma conta ativa, enviaremos as instruções de recuperação para o e-mail cadastrado.";
 
-        var cleaned = new string(raw
-            .Where(c => !char.IsControl(c) && c != '\u200B' && c != '\u200C' && c != '\u200D' && c != '\uFEFF')
-            .ToArray());
-        return cleaned.Trim();
-    }
+    private static string SanitizeInput(string? raw) => PasswordPolicy.Sanitize(raw);
 
     public async Task<ServiceResult<AuthTokenResponse>> LoginAsync(
         LoginRequest request,
@@ -188,6 +195,135 @@ public sealed class AuthService(
         await unitOfWork.SaveChangesAsync(ct);
 
         return ServiceResult<CurrentUserDto>.Ok(ToCurrentUserDto(user));
+    }
+
+    public async Task<ServiceResult<MessageResponse>> ForgotPasswordAsync(
+        ForgotPasswordRequest request,
+        CancellationToken ct = default)
+    {
+        var normalizedSlug = SanitizeInput(request.AcademySlug).ToLowerInvariant();
+        var normalizedIdentifier = SanitizeInput(request.Identifier);
+
+        if (string.IsNullOrWhiteSpace(normalizedSlug) || string.IsNullOrWhiteSpace(normalizedIdentifier))
+        {
+            return ServiceResult<MessageResponse>.Ok(new MessageResponse(GenericForgotPasswordMessage));
+        }
+
+        var academy = await academyRepository.GetBySlugIgnoreFiltersNoTrackingAsync(normalizedSlug, ct);
+        if (academy is null)
+        {
+            return ServiceResult<MessageResponse>.Ok(new MessageResponse(GenericForgotPasswordMessage));
+        }
+
+        User? user;
+        if (normalizedIdentifier.Contains('@'))
+        {
+            var emailLower = normalizedIdentifier.Replace(" ", string.Empty).ToLowerInvariant();
+            user = await userRepository.GetActiveByEmailNoTrackingAsync(academy.Id, emailLower, ct);
+        }
+        else
+        {
+            var cpfDigits = new string(normalizedIdentifier.Where(char.IsDigit).ToArray());
+            user = cpfDigits.Length == 11
+                ? await userRepository.GetActiveByCpfNoTrackingAsync(academy.Id, cpfDigits, normalizedIdentifier, ct)
+                : null;
+        }
+
+        if (user is null || string.IsNullOrWhiteSpace(user.Email))
+        {
+            return ServiceResult<MessageResponse>.Ok(new MessageResponse(GenericForgotPasswordMessage));
+        }
+
+        var now = DateTime.UtcNow;
+        await passwordResetTokenRepository.InvalidateActiveByUserIdAsync(user.Id, now, ct);
+
+        var rawToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        var tokenHash = HashToken(rawToken);
+        var ttlMinutes = int.TryParse(configuration["Auth:PasswordResetTokenMinutes"], out var parsedTtl) && parsedTtl > 0
+            ? parsedTtl
+            : 30;
+
+        passwordResetTokenRepository.Add(new PasswordResetToken
+        {
+            Id = Guid.NewGuid(),
+            AcademyId = academy.Id,
+            UserId = user.Id,
+            TokenHash = tokenHash,
+            ExpiresAtUtc = now.AddMinutes(ttlMinutes),
+            CreatedAtUtc = now
+        });
+
+        await unitOfWork.SaveChangesAsync(ct);
+
+        var webBaseUrl = (configuration["Email:PublicWebBaseUrl"] ?? "http://localhost:3000").TrimEnd('/');
+        var resetUrl = $"{webBaseUrl}/redefinir-senha?token={Uri.EscapeDataString(rawToken)}";
+
+        var textBody =
+            $"Olá{(string.IsNullOrWhiteSpace(user.FullName) ? string.Empty : $" {user.FullName}")},\n\n" +
+            $"Recebemos uma solicitação para redefinir sua senha na academia {academy.Name}.\n" +
+            $"Acesse o link abaixo para criar uma nova senha (válido por {ttlMinutes} minutos):\n\n" +
+            $"{resetUrl}\n\n" +
+            "Se você não solicitou esta alteração, ignore este e-mail.";
+
+        await emailSender.SendAsync(
+            new EmailMessage(
+                user.Email,
+                $"Recuperação de senha — {academy.Name}",
+                textBody),
+            ct);
+
+        return ServiceResult<MessageResponse>.Ok(new MessageResponse(GenericForgotPasswordMessage));
+    }
+
+    public async Task<ServiceResult<MessageResponse>> ResetPasswordAsync(
+        ResetPasswordRequest request,
+        CancellationToken ct = default)
+    {
+        var sanitizedToken = SanitizeInput(request.Token);
+        var sanitizedPassword = SanitizeInput(request.NewPassword);
+
+        var (isValidPassword, errorCode, errorMessage) = PasswordPolicy.ValidateStrongPassword(sanitizedPassword);
+        if (!isValidPassword)
+        {
+            return ServiceResult<MessageResponse>.BadRequest(errorCode!, errorMessage!);
+        }
+
+        if (string.IsNullOrWhiteSpace(sanitizedToken))
+        {
+            return ServiceResult<MessageResponse>.BadRequest(
+                "INVALID_OR_EXPIRED_RESET_TOKEN",
+                "O link de recuperação de senha é inválido ou expirou.");
+        }
+
+        var tokenHash = HashToken(sanitizedToken);
+        var resetToken = await passwordResetTokenRepository.GetByTokenHashWithUserAsync(tokenHash, ct);
+        var now = DateTime.UtcNow;
+
+        if (resetToken is null
+            || resetToken.UsedAtUtc is not null
+            || resetToken.ExpiresAtUtc <= now
+            || resetToken.User is null
+            || !resetToken.User.IsActive)
+        {
+            return ServiceResult<MessageResponse>.BadRequest(
+                "INVALID_OR_EXPIRED_RESET_TOKEN",
+                "O link de recuperação de senha é inválido ou expirou.");
+        }
+
+        resetToken.UsedAtUtc = now;
+        resetToken.User.PasswordHash = BCrypt.Net.BCrypt.HashPassword(sanitizedPassword);
+
+        await unitOfWork.SaveChangesAsync(ct);
+        await refreshTokenRepository.RevokeAllByUserIdAsync(resetToken.UserId, now, ct);
+
+        return ServiceResult<MessageResponse>.Ok(
+            new MessageResponse("Senha redefinida com sucesso. Faça login com sua nova senha."));
+    }
+
+    private static string HashToken(string rawToken)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
+        return Convert.ToHexString(bytes);
     }
 
     private static CurrentUserDto ToCurrentUserDto(User user) =>
