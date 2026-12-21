@@ -75,7 +75,10 @@
     "firstAccessTitle": "Primeiro acesso — Crie sua senha",
     "firstAccessSubtitle": "Por segurança, substitua sua senha temporária por uma senha pessoal (mínimo 8 caracteres com letras e números).",
     "currentTempPasswordLabel": "Senha temporária atual",
-    "firstAccessSubmit": "Atualizar senha e entrar"
+    "firstAccessSubmit": "Atualizar senha e entrar",
+    "serverUnavailableTitle": "Servidor em manutenção ou fora do ar",
+    "serverUnavailableDescription": "Não foi possível conectar ao servidor no momento. Aguarde alguns instantes e tente novamente.",
+    "retryConnection": "Tentar novamente"
   },
   "errors": {
     "FORBIDDEN": "Você não tem permissão para acessar este recurso.",

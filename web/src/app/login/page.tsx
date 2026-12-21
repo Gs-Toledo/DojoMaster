@@ -7,6 +7,7 @@ import SportsMartialArtsIcon from '@mui/icons-material/SportsMartialArts';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
 import Autocomplete from '@mui/material/Autocomplete';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
@@ -20,13 +21,15 @@ import InputAdornment from '@mui/material/InputAdornment';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useQuery } from '@tanstack/react-query';
 import { sanitizeEmailOrIdentifier, sanitizePassword } from '@dojomaster/shared/sanitizers';
-import { apiClient, ApiClientError } from '@/lib/api/client';
+import {
+  isServerUnavailableError,
+  usePublicAcademies,
+} from '@/features/auth/hooks/usePublicAcademies';
+import { ApiClientError } from '@/lib/api/client';
 import type { AcademyBrandingDto } from '@/lib/api/types';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useI18n } from '@/lib/i18n';
-import { queryKeys } from '@/lib/query/queryKeys';
 import { useTenantTheme } from '@/lib/theme/TenantThemeProvider';
 
 export default function LoginPage() {
@@ -41,14 +44,14 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submitServerUnavailable, setSubmitServerUnavailable] = useState(false);
 
-  const academiesQuery = useQuery({
-    queryKey: queryKeys.publicAcademies,
-    queryFn: () =>
-      apiClient.get<AcademyBrandingDto[]>('/api/public/academies', { authenticated: false }),
-  });
+  const academiesQuery = usePublicAcademies();
 
   const academies = academiesQuery.data ?? [];
+  const isServerUnavailable =
+    submitServerUnavailable ||
+    (academiesQuery.isError && isServerUnavailableError(academiesQuery.error));
 
   useEffect(() => {
     if (selectedAcademy || academies.length === 0) {
@@ -85,6 +88,7 @@ export default function LoginPage() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage(null);
+    setSubmitServerUnavailable(false);
 
     const cleanedIdentifier = sanitizeEmailOrIdentifier(identifier);
     const cleanedPassword = sanitizePassword(password);
@@ -105,7 +109,9 @@ export default function LoginPage() {
         router.replace(getRoleHomePath(user.role));
       }
     } catch (error) {
-      if (error instanceof ApiClientError) {
+      if (isServerUnavailableError(error)) {
+        setSubmitServerUnavailable(true);
+      } else if (error instanceof ApiClientError) {
         setErrorMessage(translateApiError(error.errorCode, error.apiMessage));
       } else {
         setErrorMessage(translateApiError('UNKNOWN_ERROR'));
@@ -153,6 +159,30 @@ export default function LoginPage() {
                 </Typography>
               </Box>
             </Stack>
+
+            {isServerUnavailable && (
+              <Alert
+                severity="warning"
+                sx={{ mb: 2.5 }}
+                role="alert"
+                action={
+                  <Button
+                    color="inherit"
+                    size="small"
+                    disabled={academiesQuery.isFetching}
+                    onClick={() => {
+                      setSubmitServerUnavailable(false);
+                      academiesQuery.refetch().catch(() => {});
+                    }}
+                  >
+                    {t('auth.retryConnection')}
+                  </Button>
+                }
+              >
+                <AlertTitle>{t('auth.serverUnavailableTitle')}</AlertTitle>
+                {t('auth.serverUnavailableDescription')}
+              </Alert>
+            )}
 
             {errorMessage && (
               <Alert severity="error" sx={{ mb: 2.5 }} role="alert">
