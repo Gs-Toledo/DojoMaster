@@ -61,6 +61,7 @@ public sealed class ProductionReadinessTests
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Jwt:Key"] = "a-very-strong-production-jwt-signing-key-with-64-characters-1234",
+                ["Security:EncryptionKey"] = "another-very-strong-32-plus-char-encryption-key-2026!",
                 ["ConnectionStrings:DefaultConnection"] = "Host=db.prod.dojomaster.com;Port=5432;Database=dojomaster;Username=app;Password=ultra-secret",
                 ["Asaas:ApiKey"] = "$aact_prod_real_key",
                 ["Asaas:WebhookAccessToken"] = "prod-asaas-webhook-secret-999",

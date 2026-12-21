@@ -64,7 +64,7 @@ public sealed class SubscriptionService(
                 "Token do cartão de crédito é obrigatório para assinatura recorrente.");
         }
 
-        var student = await studentRepository.GetByIdNoTrackingAsync(request.StudentId, ct);
+        var student = await studentRepository.GetByIdWithDetailsAsync(request.StudentId, ct);
         if (student is null)
         {
             return ServiceResult<SubscriptionDto>.NotFound("STUDENT_NOT_FOUND", "Aluno não encontrado.");
@@ -146,13 +146,19 @@ public sealed class SubscriptionService(
                         DueDate: firstDueDate,
                         PaymentMethod: request.PaymentMethod,
                         FinePercent: plan.FinePercent,
-                        InterestPercentMonth: plan.InterestPercentMonth),
+                        InterestPercentMonth: plan.InterestPercentMonth,
+                        ExternalCustomerId: student.ExternalCustomerId),
                     ct);
 
                 initialInvoice.ExternalChargeId = chargeResult.ExternalChargeId;
                 initialInvoice.BoletoUrl = chargeResult.BoletoUrl;
                 initialInvoice.BoletoBarcode = chargeResult.BoletoBarcode;
                 initialInvoice.PixCopyPaste = chargeResult.PixCopyPaste;
+                if (string.IsNullOrWhiteSpace(student.ExternalCustomerId)
+                    && !string.IsNullOrWhiteSpace(chargeResult.ExternalCustomerId))
+                {
+                    student.ExternalCustomerId = chargeResult.ExternalCustomerId;
+                }
             }
             else if (request.PaymentMethod == PaymentMethodPreference.CreditCardRecurring)
             {
@@ -167,11 +173,17 @@ public sealed class SubscriptionService(
                         AmountCents: netAmountCents,
                         DueDay: request.DueDay,
                         CreditCardToken: request.CreditCardToken,
-                        PlanType: plan.PlanType),
+                        PlanType: plan.PlanType,
+                        ExternalCustomerId: student.ExternalCustomerId),
                     ct);
 
                 subscription.ExternalSubscriptionId = subResult.ExternalSubscriptionId;
                 initialInvoice.ExternalChargeId = subResult.InitialExternalChargeId;
+                if (string.IsNullOrWhiteSpace(student.ExternalCustomerId)
+                    && !string.IsNullOrWhiteSpace(subResult.ExternalCustomerId))
+                {
+                    student.ExternalCustomerId = subResult.ExternalCustomerId;
+                }
             }
         }
 

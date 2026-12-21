@@ -26,6 +26,7 @@ public sealed class Student
 
     public StudentStatus Status { get; set; } = StudentStatus.Active;
     public bool IsExempt { get; set; }
+    public string? ExternalCustomerId { get; set; }
     public DateTime? InactivatedAtUtc { get; set; }
     public DateTime? DeletionRequestedAtUtc { get; set; }
     public DateTime? AnonymizedAtUtc { get; set; }

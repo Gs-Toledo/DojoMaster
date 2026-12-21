@@ -55,5 +55,27 @@ public sealed class SubscriptionRepository(AppDbContext db) : ISubscriptionRepos
                 && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Paused))
             .ToListAsync(ct);
 
+    public Task<Subscription?> GetByExternalSubscriptionIdIgnoreFiltersAsync(
+        string externalSubscriptionId,
+        CancellationToken ct = default) =>
+        db.Subscriptions
+            .IgnoreQueryFilters()
+            .Include(s => s.Student)
+            .FirstOrDefaultAsync(s => s.ExternalSubscriptionId == externalSubscriptionId, ct);
+
+    public Task<List<Subscription>> ListActiveForRecurringBillingIgnoreFiltersAsync(
+        CancellationToken ct = default) =>
+        db.Subscriptions
+            .IgnoreQueryFilters()
+            .Include(s => s.Student)
+            .Include(s => s.Plan)
+            .Where(s =>
+                s.Status == SubscriptionStatus.Active
+                && s.PaymentMethod != PaymentMethodPreference.CreditCardRecurring
+                && s.Student != null
+                && s.Student.Status == StudentStatus.Active
+                && !s.Student.IsExempt)
+            .ToListAsync(ct);
+
     public void Add(Subscription subscription) => db.Subscriptions.Add(subscription);
 }

@@ -4,6 +4,7 @@ using DojoMaster.Infrastructure.Gateways;
 using DojoMaster.Infrastructure.Pdf;
 using DojoMaster.Infrastructure.Persistence;
 using DojoMaster.Infrastructure.Persistence.Repositories;
+using DojoMaster.Infrastructure.Security;
 using DojoMaster.Infrastructure.Storage;
 using DojoMaster.Infrastructure.Workers;
 using DojoMaster.Services.Abstractions;
@@ -45,20 +46,13 @@ public static class DependencyInjection
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
         services.AddScoped<INotificationRuleRepository, NotificationRuleRepository>();
         services.AddScoped<INotificationLogRepository, NotificationLogRepository>();
+        services.AddScoped<IAcademyPaymentConfigRepository, AcademyPaymentConfigRepository>();
+        services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();
 
         services.Configure<AsaasOptions>(configuration.GetSection(AsaasOptions.SectionName));
         services.AddHttpClient<AsaasPaymentGateway>();
         services.AddSingleton<FakePaymentGateway>();
-
-        var asaasApiKey = configuration["Asaas:ApiKey"];
-        if (!string.IsNullOrWhiteSpace(asaasApiKey))
-        {
-            services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<AsaasPaymentGateway>());
-        }
-        else
-        {
-            services.AddSingleton<IPaymentGateway>(sp => sp.GetRequiredService<FakePaymentGateway>());
-        }
+        services.AddScoped<IPaymentGateway, RoutingPaymentGateway>();
 
         services.Configure<WhatsAppOptions>(configuration.GetSection(WhatsAppOptions.SectionName));
         services.AddHttpClient<MetaWhatsAppClient>();
@@ -111,6 +105,7 @@ public static class DependencyInjection
         services.AddSingleton<IExcelWorkbookService, MinimalXlsxWorkbookService>();
         services.AddHostedService<RetentionPurgeWorker>();
         services.AddHostedService<BillingNotificationWorker>();
+        services.AddHostedService<RecurringBillingWorker>();
 
         return services;
     }

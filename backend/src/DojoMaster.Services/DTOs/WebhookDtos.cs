@@ -11,7 +11,11 @@ public sealed record AsaasWebhookPayment(
     decimal? NetValue,
     string? Status,
     DateTime? PaymentDate,
-    DateTime? ConfirmedDate);
+    DateTime? ConfirmedDate,
+    string? Subscription = null,
+    DateOnly? DueDate = null,
+    string? InvoiceUrl = null,
+    string? BankSlipUrl = null);
 
 public sealed record WebhookProcessResult(
     bool AlreadyProcessed,

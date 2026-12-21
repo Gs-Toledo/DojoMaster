@@ -25,6 +25,9 @@ public static class DependencyInjection
         services.AddScoped<IBillingNotificationService, BillingNotificationService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IBootstrapService, BootstrapService>();
+        services.AddScoped<IPlatformService, PlatformService>();
+        services.AddScoped<IPaymentConfigService, PaymentConfigService>();
+        services.AddScoped<IRecurringBillingService, RecurringBillingService>();
 
         return services;
     }

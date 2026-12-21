@@ -30,6 +30,8 @@ public sealed class AppDbContext(
     public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
     public DbSet<BillingNotificationRule> BillingNotificationRules => Set<BillingNotificationRule>();
     public DbSet<NotificationLog> NotificationLogs => Set<NotificationLog>();
+    public DbSet<AcademyPaymentConfig> AcademyPaymentConfigs => Set<AcademyPaymentConfig>();
+    public DbSet<PaymentConfigAuditLog> PaymentConfigAuditLogs => Set<PaymentConfigAuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -77,6 +79,9 @@ public sealed class AppDbContext(
 
             entity.Property(a => a.DefaultRetentionDays)
                 .HasDefaultValue(1825);
+
+            entity.Property(a => a.IsActive)
+                .HasDefaultValue(true);
         });
 
         modelBuilder.Entity<User>(entity =>
@@ -86,6 +91,7 @@ public sealed class AppDbContext(
             entity.HasOne(u => u.Academy)
                 .WithMany()
                 .HasForeignKey(u => u.AcademyId)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.Property(u => u.FullName)
@@ -116,11 +122,16 @@ public sealed class AppDbContext(
                 .HasMaxLength(32);
 
             entity.HasIndex(u => new { u.AcademyId, u.Email })
-                .IsUnique();
+                .IsUnique()
+                .HasFilter("\"AcademyId\" IS NOT NULL");
+
+            entity.HasIndex(u => u.Email)
+                .IsUnique()
+                .HasFilter("\"AcademyId\" IS NULL");
 
             entity.HasIndex(u => new { u.AcademyId, u.Cpf })
                 .IsUnique()
-                .HasFilter("\"Cpf\" IS NOT NULL");
+                .HasFilter("\"Cpf\" IS NOT NULL AND \"AcademyId\" IS NOT NULL");
         });
 
         modelBuilder.Entity<RefreshToken>(entity =>
@@ -164,6 +175,76 @@ public sealed class AppDbContext(
             entity.HasIndex(t => new { t.UserId, t.UsedAtUtc });
 
             entity.HasQueryFilter(t => CurrentAcademyId == null || t.AcademyId == CurrentAcademyId);
+        });
+
+        modelBuilder.Entity<AcademyPaymentConfig>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+
+            entity.HasOne(c => c.Academy)
+                .WithMany()
+                .HasForeignKey(c => c.AcademyId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(c => c.Provider)
+                .IsRequired()
+                .HasMaxLength(32);
+
+            entity.Property(c => c.Environment)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(c => c.EncryptedApiKey)
+                .IsRequired()
+                .HasMaxLength(1024);
+
+            entity.Property(c => c.ApiKeyLast4)
+                .IsRequired()
+                .HasMaxLength(16);
+
+            entity.Property(c => c.EncryptedWebhookToken)
+                .HasMaxLength(1024);
+
+            entity.Property(c => c.WebhookTokenLast4)
+                .HasMaxLength(16);
+
+            entity.Property(c => c.ConnectedAccountName)
+                .HasMaxLength(200);
+
+            entity.Property(c => c.ConnectedAccountDocument)
+                .HasMaxLength(64);
+
+            entity.Property(c => c.ConnectedWalletId)
+                .HasMaxLength(128);
+
+            entity.HasIndex(c => c.AcademyId)
+                .IsUnique();
+
+            entity.HasQueryFilter(c => CurrentAcademyId == null || c.AcademyId == CurrentAcademyId);
+        });
+
+        modelBuilder.Entity<PaymentConfigAuditLog>(entity =>
+        {
+            entity.HasKey(l => l.Id);
+
+            entity.HasOne(l => l.Academy)
+                .WithMany()
+                .HasForeignKey(l => l.AcademyId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(l => l.Action)
+                .IsRequired()
+                .HasMaxLength(64);
+
+            entity.Property(l => l.PreviousAccountSummary)
+                .HasMaxLength(300);
+
+            entity.Property(l => l.NewAccountSummary)
+                .HasMaxLength(300);
+
+            entity.HasIndex(l => new { l.AcademyId, l.CreatedAtUtc });
+
+            entity.HasQueryFilter(l => CurrentAcademyId == null || l.AcademyId == CurrentAcademyId);
         });
 
         modelBuilder.Entity<Modality>(entity =>

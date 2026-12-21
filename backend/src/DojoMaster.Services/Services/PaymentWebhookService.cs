@@ -17,6 +17,7 @@ public interface IPaymentWebhookService
 public sealed class PaymentWebhookService(
     IWebhookEventRepository webhookEventRepository,
     IInvoiceRepository invoiceRepository,
+    ISubscriptionRepository subscriptionRepository,
     IUnitOfWork unitOfWork) : IPaymentWebhookService
 {
     public const string AsaasProvider = "Asaas";
@@ -57,6 +58,38 @@ public sealed class PaymentWebhookService(
             externalChargeId,
             ct);
 
+        var normalizedEvent = eventName.ToUpperInvariant();
+        if (invoice is null
+            && normalizedEvent == "PAYMENT_CREATED"
+            && !string.IsNullOrWhiteSpace(payload.Payment.Subscription))
+        {
+            var sub = await subscriptionRepository.GetByExternalSubscriptionIdIgnoreFiltersAsync(
+                payload.Payment.Subscription.Trim(),
+                ct);
+            if (sub is not null && sub.Status == SubscriptionStatus.Active && sub.Student is { IsExempt: false })
+            {
+                var dueDate = payload.Payment.DueDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+                var amountCents = payload.Payment.Value > 0
+                    ? (int)Math.Round(payload.Payment.Value * 100m, MidpointRounding.AwayFromZero)
+                    : Math.Max(0, sub.AmountCents - sub.DiscountCents);
+
+                invoice = new Invoice
+                {
+                    Id = Guid.NewGuid(),
+                    AcademyId = sub.AcademyId,
+                    SubscriptionId = sub.Id,
+                    StudentId = sub.StudentId,
+                    ExternalChargeId = externalChargeId,
+                    AmountCents = amountCents,
+                    DueDate = dueDate,
+                    Status = InvoiceStatus.Pending,
+                    BoletoUrl = payload.Payment.BankSlipUrl ?? payload.Payment.InvoiceUrl,
+                    Description = $"Mensalidade {dueDate:MM/yyyy}"
+                };
+                invoiceRepository.Add(invoice);
+            }
+        }
+
         if (invoice is null)
         {
             return ServiceResult<WebhookProcessResult>.NotFound(
@@ -64,7 +97,6 @@ public sealed class PaymentWebhookService(
                 "Fatura não encontrada para a cobrança informada.");
         }
 
-        var normalizedEvent = eventName.ToUpperInvariant();
         switch (normalizedEvent)
         {
             case "PAYMENT_CONFIRMED":

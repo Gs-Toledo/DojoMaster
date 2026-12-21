@@ -142,6 +142,23 @@ public sealed class InvoiceRepository(AppDbContext db) : IInvoiceRepository
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(i => i.ExternalChargeId == externalChargeId, ct);
 
+    public Task<bool> ExistsForSubscriptionInMonthIgnoreFiltersAsync(
+        Guid subscriptionId,
+        int year,
+        int month,
+        CancellationToken ct = default)
+    {
+        var firstDay = new DateOnly(year, month, 1);
+        var lastDay = firstDay.AddMonths(1).AddDays(-1);
+        return db.Invoices
+            .IgnoreQueryFilters()
+            .AnyAsync(
+                i => i.SubscriptionId == subscriptionId
+                    && i.DueDate >= firstDay
+                    && i.DueDate <= lastDay,
+                ct);
+    }
+
     public Task<List<Invoice>> ListByDueDateRangeNoTrackingAsync(
         DateOnly fromInclusive,
         DateOnly toInclusive,
