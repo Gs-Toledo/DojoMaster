@@ -13,5 +13,6 @@ public sealed class Academy
     public string PrimaryColor { get; set; } = "#B91C1C";
     public string SecondaryColor { get; set; } = "#1E293B";
     public int DefaultRetentionDays { get; set; } = 1825;
+    public bool IsActive { get; set; } = true;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }

@@ -73,7 +73,7 @@ public sealed class AuthService(
         }
 
         var academy = await academyRepository.GetBySlugIgnoreFiltersNoTrackingAsync(normalizedSlug, ct);
-        if (academy is null)
+        if (academy is null || !academy.IsActive)
         {
             return ServiceResult<AuthTokenResponse>.Unauthorized(
                 "INVALID_CREDENTIALS",
@@ -123,12 +123,25 @@ public sealed class AuthService(
     public async Task<ServiceResult<CurrentUserDto>> GetCurrentUserAsync(
         CancellationToken ct = default)
     {
-        if (tenantContext.UserId is not Guid userId || tenantContext.AcademyId is not Guid academyId)
+        if (tenantContext.UserId is not Guid userId)
         {
             return ServiceResult<CurrentUserDto>.UnauthorizedEmpty();
         }
 
-        var user = await userRepository.GetActiveByIdNoTrackingAsync(userId, academyId, ct);
+        User? user;
+        if (tenantContext.AcademyId is Guid academyId)
+        {
+            user = await userRepository.GetActiveByIdNoTrackingAsync(userId, academyId, ct);
+        }
+        else if (string.Equals(tenantContext.Role, Domain.Enums.UserRole.SuperAdmin.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            user = await userRepository.GetActiveSuperAdminByIdNoTrackingAsync(userId, ct);
+        }
+        else
+        {
+            return ServiceResult<CurrentUserDto>.UnauthorizedEmpty();
+        }
+
         if (user is null)
         {
             return ServiceResult<CurrentUserDto>.UnauthorizedEmpty();

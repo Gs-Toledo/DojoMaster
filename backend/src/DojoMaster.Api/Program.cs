@@ -101,8 +101,9 @@ builder.Services
     });
 
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"))
-    .AddPolicy("TeacherOrAdmin", policy => policy.RequireRole("Admin", "Teacher"))
+    .AddPolicy("PlatformAdminOnly", policy => policy.RequireRole("SuperAdmin"))
+    .AddPolicy("AdminOnly", policy => policy.RequireRole("Admin").RequireClaim("academy_id"))
+    .AddPolicy("TeacherOrAdmin", policy => policy.RequireRole("Admin", "Teacher").RequireClaim("academy_id"))
     .AddPolicy("Authenticated", policy => policy.RequireAuthenticatedUser());
 
 var app = builder.Build();

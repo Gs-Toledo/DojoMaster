@@ -29,7 +29,7 @@ public sealed class AcademyService(
         CancellationToken ct = default)
     {
         var academies = await academyRepository.ListAllIgnoreFiltersNoTrackingAsync(ct);
-        var dtos = academies.Select(ToBrandingDto).ToList();
+        var dtos = academies.Where(a => a.IsActive).Select(ToBrandingDto).ToList();
         return ServiceResult<IReadOnlyList<AcademyBrandingDto>>.Ok(dtos);
     }
 
