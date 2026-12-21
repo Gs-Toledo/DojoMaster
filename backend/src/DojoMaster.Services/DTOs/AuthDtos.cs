@@ -8,7 +8,7 @@ public sealed record AuthTokenResponse(string AccessToken, string RefreshToken, 
 
 public sealed record CurrentUserDto(
     Guid Id,
-    Guid AcademyId,
+    Guid? AcademyId,
     string Email,
     string? Cpf,
     string Role,

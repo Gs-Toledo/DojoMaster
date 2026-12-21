@@ -17,6 +17,12 @@ public static class ProductionStartupValidator
             errors.Add("Jwt:Key must be a strong secret of at least 32 characters without development defaults.");
         }
 
+        var encryptionKey = configuration["Security:EncryptionKey"] ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(encryptionKey) || encryptionKey.Length < 32)
+        {
+            errors.Add("Security:EncryptionKey must be configured with at least 32 characters in Production to encrypt tenant gateway credentials.");
+        }
+
         var connStr = configuration.GetConnectionString("DefaultConnection") ?? string.Empty;
         if (string.IsNullOrWhiteSpace(connStr)
             || (connStr.Contains("Host=localhost", StringComparison.OrdinalIgnoreCase)

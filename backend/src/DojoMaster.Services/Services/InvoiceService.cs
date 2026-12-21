@@ -37,6 +37,10 @@ public interface IInvoiceService
         Guid id,
         WaiveInvoiceRequest request,
         CancellationToken ct = default);
+
+    Task<ServiceResult<InvoiceDto>> SyncWithGatewayAsync(
+        Guid id,
+        CancellationToken ct = default);
 }
 
 public sealed class InvoiceService(
@@ -148,7 +152,7 @@ public sealed class InvoiceService(
                 "Descrição da cobrança avulsa é obrigatória (máximo 200 caracteres).");
         }
 
-        var student = await studentRepository.GetByIdNoTrackingAsync(request.StudentId, ct);
+        var student = await studentRepository.GetByIdWithDetailsAsync(request.StudentId, ct);
         if (student is null)
         {
             return ServiceResult<InvoiceDto>.NotFound("STUDENT_NOT_FOUND", "Aluno não encontrado.");
@@ -198,13 +202,19 @@ public sealed class InvoiceService(
                     DueDate: request.DueDate,
                     PaymentMethod: request.PaymentMethod,
                     FinePercent: 0m,
-                    InterestPercentMonth: 0m),
+                    InterestPercentMonth: 0m,
+                    ExternalCustomerId: student.ExternalCustomerId),
                 ct);
 
             invoice.ExternalChargeId = chargeResult.ExternalChargeId;
             invoice.BoletoUrl = chargeResult.BoletoUrl;
             invoice.BoletoBarcode = chargeResult.BoletoBarcode;
             invoice.PixCopyPaste = chargeResult.PixCopyPaste;
+            if (string.IsNullOrWhiteSpace(student.ExternalCustomerId)
+                && !string.IsNullOrWhiteSpace(chargeResult.ExternalCustomerId))
+            {
+                student.ExternalCustomerId = chargeResult.ExternalCustomerId;
+            }
         }
 
         invoiceRepository.Add(invoice);
@@ -322,6 +332,78 @@ public sealed class InvoiceService(
         invoice.CanceledReason = trimmedReason;
 
         await unitOfWork.SaveChangesAsync(ct);
+
+        return ServiceResult<InvoiceDto>.Ok(ToDto(invoice));
+    }
+
+    public async Task<ServiceResult<InvoiceDto>> SyncWithGatewayAsync(
+        Guid id,
+        CancellationToken ct = default)
+    {
+        if (tenantContext.AcademyId is not Guid academyId)
+        {
+            return ServiceResult<InvoiceDto>.Forbidden();
+        }
+
+        var invoice = await invoiceRepository.GetByIdAsync(id, ct);
+        if (invoice is null)
+        {
+            return ServiceResult<InvoiceDto>.NotFound("INVOICE_NOT_FOUND", "Fatura não encontrada.");
+        }
+
+        if (string.IsNullOrWhiteSpace(invoice.ExternalChargeId))
+        {
+            return ServiceResult<InvoiceDto>.BadRequest(
+                "INVOICE_HAS_NO_EXTERNAL_CHARGE",
+                "Esta fatura não possui cobrança vinculada no gateway de pagamento.");
+        }
+
+        if (invoice.Status is not (InvoiceStatus.Pending or InvoiceStatus.Overdue))
+        {
+            return ServiceResult<InvoiceDto>.Ok(ToDto(invoice));
+        }
+
+        var gatewayStatus = await paymentGateway.GetChargeStatusAsync(academyId, invoice.ExternalChargeId, ct);
+        if (gatewayStatus is null)
+        {
+            return ServiceResult<InvoiceDto>.NotFound(
+                "EXTERNAL_CHARGE_NOT_FOUND",
+                "Cobrança não encontrada no gateway de pagamento.");
+        }
+
+        var normalized = gatewayStatus.Status.Trim().ToUpperInvariant();
+        var changed = false;
+        switch (normalized)
+        {
+            case "RECEIVED":
+            case "CONFIRMED":
+            case "RECEIVED_IN_CASH":
+                invoice.Status = InvoiceStatus.Paid;
+                invoice.PaidAmountCents = gatewayStatus.PaidAmountCents ?? invoice.AmountCents;
+                invoice.PaidAtUtc = gatewayStatus.PaidAtUtc ?? DateTime.UtcNow;
+                changed = true;
+                break;
+
+            case "OVERDUE":
+                if (invoice.Status == InvoiceStatus.Pending)
+                {
+                    invoice.Status = InvoiceStatus.Overdue;
+                    changed = true;
+                }
+                break;
+
+            case "DELETED":
+            case "REFUNDED":
+                invoice.Status = InvoiceStatus.Canceled;
+                invoice.CanceledReason = $"Sincronização gateway: {normalized}";
+                changed = true;
+                break;
+        }
+
+        if (changed)
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+        }
 
         return ServiceResult<InvoiceDto>.Ok(ToDto(invoice));
     }

@@ -106,5 +106,36 @@ public sealed class UserRepository(AppDbContext db) : IUserRepository
             .IgnoreQueryFilters()
             .AnyAsync(u => u.Role == DojoMaster.Domain.Enums.UserRole.Admin, ct);
 
+    public Task<bool> AnySuperAdminExistsIgnoreFiltersAsync(CancellationToken ct = default) =>
+        db.Users
+            .IgnoreQueryFilters()
+            .AnyAsync(u => u.Role == DojoMaster.Domain.Enums.UserRole.SuperAdmin, ct);
+
+    public Task<User?> GetActiveSuperAdminByEmailNoTrackingAsync(
+        string normalizedEmail,
+        CancellationToken ct = default) =>
+        db.Users
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                u => u.Role == DojoMaster.Domain.Enums.UserRole.SuperAdmin
+                    && u.AcademyId == null
+                    && u.IsActive
+                    && u.Email.ToLower() == normalizedEmail,
+                ct);
+
+    public Task<User?> GetActiveSuperAdminByIdNoTrackingAsync(
+        Guid id,
+        CancellationToken ct = default) =>
+        db.Users
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                u => u.Id == id
+                    && u.Role == DojoMaster.Domain.Enums.UserRole.SuperAdmin
+                    && u.AcademyId == null
+                    && u.IsActive,
+                ct);
+
     public void Add(User user) => db.Users.Add(user);
 }

@@ -69,4 +69,13 @@ public sealed class InvoicesController(IInvoiceService invoiceService) : ApiCont
         var result = await invoiceService.WaiveAsync(id, request, cancellationToken);
         return FromResult(result);
     }
+
+    [HttpPost("{id:guid}/sync-gateway")]
+    public async Task<IActionResult> SyncGateway(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var result = await invoiceService.SyncWithGatewayAsync(id, cancellationToken);
+        return FromResult(result);
+    }
 }

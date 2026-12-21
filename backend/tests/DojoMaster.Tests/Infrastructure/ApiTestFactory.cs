@@ -27,6 +27,11 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("Storage:LocalBasePath", _storageBasePath);
         builder.UseSetting("RateLimiting:Enabled", "false");
+        builder.UseSetting("Asaas:ApiKey", "");
+        builder.UseSetting("Asaas:WebhookAccessToken", "dev-asaas-webhook-token");
+        builder.UseSetting("WhatsApp:AccessToken", "");
+        builder.UseSetting("WhatsApp:WebhookVerifyToken", "dev-whatsapp-verify-token");
+        builder.UseSetting("WhatsApp:AppSecret", "");
 
         builder.ConfigureServices(services =>
         {

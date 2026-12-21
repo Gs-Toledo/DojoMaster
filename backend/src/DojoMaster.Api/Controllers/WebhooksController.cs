@@ -13,6 +13,7 @@ namespace DojoMaster.Api.Controllers;
 
 public sealed class WebhooksController(
     IPaymentWebhookService paymentWebhookService,
+    IPaymentConfigService paymentConfigService,
     IBillingNotificationService billingNotificationService,
     IConfiguration configuration,
     IOptions<WhatsAppOptions> whatsAppOptions) : ApiControllerBase
@@ -31,6 +32,30 @@ public sealed class WebhooksController(
         var providedToken = Request.Headers["asaas-access-token"].FirstOrDefault();
 
         if (!IsValidToken(providedToken, expectedToken))
+        {
+            return Unauthorized(new ApiError(
+                "INVALID_WEBHOOK_TOKEN",
+                "Token de autenticação do webhook inválido."));
+        }
+
+        var result = await paymentWebhookService.ProcessAsaasEventAsync(payload, cancellationToken);
+        return FromResult(result);
+    }
+
+    [HttpPost("/api/webhooks/asaas/{academySlug}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> AsaasByAcademy(
+        string academySlug,
+        [FromBody] AsaasWebhookPayload payload,
+        CancellationToken cancellationToken)
+    {
+        var providedToken = Request.Headers["asaas-access-token"].FirstOrDefault();
+        var isValid = await paymentConfigService.ValidateWebhookTokenForAcademyAsync(
+            academySlug,
+            providedToken,
+            cancellationToken);
+
+        if (!isValid)
         {
             return Unauthorized(new ApiError(
                 "INVALID_WEBHOOK_TOKEN",

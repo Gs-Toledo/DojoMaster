@@ -3,7 +3,7 @@ export interface ApiError {
   message: string;
 }
 
-export type UserRole = 'Admin' | 'Teacher' | 'Member';
+export type UserRole = 'SuperAdmin' | 'Admin' | 'Teacher' | 'Member';
 
 export type PlanType = 0 | 1 | 2 | 'Mensal' | 'Trimestral' | 'Anual';
 export type PaymentMethodPreference =
@@ -73,7 +73,7 @@ export interface AuthTokenResponse {
 
 export interface CurrentUserDto {
   id: string;
-  academyId: string;
+  academyId: string | null;
   email: string;
   cpf: string | null;
   role: UserRole | string;
@@ -356,6 +356,60 @@ export interface CreateStandaloneInvoiceRequest {
   dueDate: string;
   paymentMethod: PaymentMethodPreference;
   description: string;
+}
+
+export type PaymentGatewayEnvironment = 'Sandbox' | 'Production';
+
+export interface PaymentConfigAuditLogDto {
+  id: string;
+  changedByUserId: string;
+  action: string;
+  previousAccountSummary: string | null;
+  newAccountSummary: string | null;
+  createdAtUtc: string;
+}
+
+export interface AcademyPaymentConfigDto {
+  isConfigured: boolean;
+  usingGlobalFallback: boolean;
+  provider: string;
+  environment: PaymentGatewayEnvironment;
+  apiKeyMasked: string | null;
+  connectedAccountName: string | null;
+  connectedAccountDocument: string | null;
+  connectedWalletId: string | null;
+  isActive: boolean;
+  webhookUrl: string;
+  webhookTokenMasked: string | null;
+  lastTestedAtUtc: string | null;
+  updatedAtUtc: string | null;
+  auditLogs: PaymentConfigAuditLogDto[];
+  revealedWebhookToken?: string | null;
+}
+
+export interface TestPaymentConfigRequest {
+  environment: PaymentGatewayEnvironment;
+  apiKey?: string | null;
+}
+
+export interface TestPaymentConfigResponse {
+  isValid: boolean;
+  accountName: string | null;
+  maskedDocument: string | null;
+  walletId: string | null;
+  errorMessage?: string | null;
+}
+
+export interface UpsertPaymentConfigRequest {
+  environment: PaymentGatewayEnvironment;
+  apiKey: string;
+  currentPassword: string;
+}
+
+export interface RotateWebhookTokenResponse {
+  webhookUrl: string;
+  webhookToken: string;
+  webhookTokenMasked: string;
 }
 
 export type MemberProfileDto = StudentDetailDto;

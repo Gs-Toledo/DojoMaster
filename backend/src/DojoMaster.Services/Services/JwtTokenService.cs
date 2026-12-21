@@ -99,14 +99,19 @@ public sealed class JwtTokenService(
         var now = DateTime.UtcNow;
         var accessExpiresAtUtc = now.AddMinutes(_options.AccessTokenMinutes);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim("sub", user.Id.ToString()),
-            new Claim("academy_id", user.AcademyId.ToString()),
-            new Claim("role", user.Role.ToString()),
-            new Claim("email", user.Email),
-            new Claim("must_change_password", user.MustChangePassword ? "true" : "false")
+            new("sub", user.Id.ToString()),
+            new("role", user.Role.ToString()),
+            new("email", user.Email),
+            new("scope", user.Role == Domain.Enums.UserRole.SuperAdmin ? "platform" : "academy"),
+            new("must_change_password", user.MustChangePassword ? "true" : "false")
         };
+
+        if (user.AcademyId.HasValue)
+        {
+            claims.Add(new Claim("academy_id", user.AcademyId.Value.ToString()));
+        }
 
         var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Key));
         var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);

@@ -48,6 +48,11 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("LogoUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -86,6 +91,75 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Academies");
+                });
+
+            modelBuilder.Entity("DojoMaster.Domain.Entities.AcademyPaymentConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AcademyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ApiKeyLast4")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ConnectedAccountDocument")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ConnectedAccountName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ConnectedWalletId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("EncryptedApiKey")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("EncryptedWebhookToken")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastTestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("WebhookTokenLast4")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcademyId")
+                        .IsUnique();
+
+                    b.ToTable("AcademyPaymentConfigs");
                 });
 
             modelBuilder.Entity("DojoMaster.Domain.Entities.BillingNotificationRule", b =>
@@ -452,6 +526,41 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                     b.ToTable("PasswordResetTokens");
                 });
 
+            modelBuilder.Entity("DojoMaster.Domain.Entities.PaymentConfigAuditLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AcademyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NewAccountSummary")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("PreviousAccountSummary")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcademyId", "CreatedAtUtc");
+
+                    b.ToTable("PaymentConfigAuditLogs");
+                });
+
             modelBuilder.Entity("DojoMaster.Domain.Entities.Plan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -575,6 +684,9 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
 
                     b.Property<DateOnly>("EnrollmentDate")
                         .HasColumnType("date");
+
+                    b.Property<string>("ExternalCustomerId")
+                        .HasColumnType("text");
 
                     b.Property<string>("FullName")
                         .IsRequired()
@@ -818,7 +930,7 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AcademyId")
+                    b.Property<Guid?>("AcademyId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("AvatarUrl")
@@ -870,12 +982,17 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasFilter("\"AcademyId\" IS NULL");
+
                     b.HasIndex("AcademyId", "Cpf")
                         .IsUnique()
-                        .HasFilter("\"Cpf\" IS NOT NULL");
+                        .HasFilter("\"Cpf\" IS NOT NULL AND \"AcademyId\" IS NOT NULL");
 
                     b.HasIndex("AcademyId", "Email")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"AcademyId\" IS NOT NULL");
 
                     b.ToTable("Users");
                 });
@@ -910,6 +1027,17 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("WebhookEvents");
+                });
+
+            modelBuilder.Entity("DojoMaster.Domain.Entities.AcademyPaymentConfig", b =>
+                {
+                    b.HasOne("DojoMaster.Domain.Entities.Academy", "Academy")
+                        .WithMany()
+                        .HasForeignKey("AcademyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Academy");
                 });
 
             modelBuilder.Entity("DojoMaster.Domain.Entities.BillingNotificationRule", b =>
@@ -1053,6 +1181,17 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                     b.Navigation("Academy");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DojoMaster.Domain.Entities.PaymentConfigAuditLog", b =>
+                {
+                    b.HasOne("DojoMaster.Domain.Entities.Academy", "Academy")
+                        .WithMany()
+                        .HasForeignKey("AcademyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Academy");
                 });
 
             modelBuilder.Entity("DojoMaster.Domain.Entities.Plan", b =>
@@ -1210,8 +1349,7 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                     b.HasOne("DojoMaster.Domain.Entities.Academy", "Academy")
                         .WithMany()
                         .HasForeignKey("AcademyId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Academy");
                 });

@@ -12,5 +12,8 @@ public interface IUserRepository
     Task<bool> ExistsByCpfAsync(Guid academyId, string normalizedCpf, CancellationToken ct = default);
     Task<List<User>> FindByEmailOrCpfIgnoreFiltersAsync(Guid academyId, string? normalizedEmail, string? normalizedCpf, CancellationToken ct = default);
     Task<bool> AnyAdminExistsIgnoreFiltersAsync(CancellationToken ct = default);
+    Task<bool> AnySuperAdminExistsIgnoreFiltersAsync(CancellationToken ct = default);
+    Task<User?> GetActiveSuperAdminByEmailNoTrackingAsync(string normalizedEmail, CancellationToken ct = default);
+    Task<User?> GetActiveSuperAdminByIdNoTrackingAsync(Guid id, CancellationToken ct = default);
     void Add(User user);
 }
