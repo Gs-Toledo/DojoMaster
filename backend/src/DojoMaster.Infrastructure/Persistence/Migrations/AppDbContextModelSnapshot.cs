@@ -108,6 +108,9 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<string>("MessageTemplate")
+                        .HasColumnType("text");
+
                     b.Property<string>("TemplateName")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -200,6 +203,9 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
 
                     b.Property<DateOnly>("DueDate")
                         .HasColumnType("date");
@@ -408,6 +414,44 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                     b.ToTable("ParqForms");
                 });
 
+            modelBuilder.Entity("DojoMaster.Domain.Entities.PasswordResetToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AcademyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime?>("UsedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcademyId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "UsedAtUtc");
+
+                    b.ToTable("PasswordResetTokens");
+                });
+
             modelBuilder.Entity("DojoMaster.Domain.Entities.Plan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -543,6 +587,9 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("InactivatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IsExempt")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("LegacyPaperSigned")
                         .HasColumnType("boolean");
 
@@ -665,6 +712,9 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("AmountCents")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("CanceledAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -793,6 +843,12 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("PasswordChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
@@ -978,6 +1034,25 @@ namespace DojoMaster.Infrastructure.Persistence.Migrations
                     b.Navigation("Academy");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("DojoMaster.Domain.Entities.PasswordResetToken", b =>
+                {
+                    b.HasOne("DojoMaster.Domain.Entities.Academy", "Academy")
+                        .WithMany()
+                        .HasForeignKey("AcademyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DojoMaster.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Academy");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("DojoMaster.Domain.Entities.Plan", b =>
