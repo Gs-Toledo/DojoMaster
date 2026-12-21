@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { sanitizeEmailOrIdentifier, sanitizePassword } from '@dojomaster/shared/sanitizers';
 import { apiClient } from '@/lib/api/client';
@@ -56,6 +57,20 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
   const [academySlug, setAcademySlug] = useState<string | null>(null);
   const { loadBrandingBySlug } = useTenantTheme();
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (
+      !isLoading &&
+      user?.mustChangePassword &&
+      pathname &&
+      pathname !== '/primeiro-acesso' &&
+      pathname !== '/login'
+    ) {
+      router.replace('/primeiro-acesso');
+    }
+  }, [isLoading, pathname, router, user]);
 
   const logout = useCallback(() => {
     Promise.resolve(apiClient.getTokenStorage().clearTokens()).catch(() => {});

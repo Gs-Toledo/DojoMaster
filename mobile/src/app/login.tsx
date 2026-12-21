@@ -13,7 +13,8 @@ export default function LoginScreen() {
   const { getRoleHomePath } = useAuth();
 
   const handleLoginSuccess = (user: CurrentUserDto) => {
-    router.replace(getRoleHomePath(user.role) as Href);
+    const target = user.mustChangePassword ? '/primeiro-acesso' : getRoleHomePath(user.role);
+    router.replace(target as Href);
   };
 
   return (

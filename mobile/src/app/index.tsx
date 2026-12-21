@@ -10,6 +10,12 @@ export default function IndexScreen() {
     return <LoadingState />;
   }
 
-  const target = (user ? getRoleHomePath(user.role) : '/login') as Href;
+  const target = (
+    user
+      ? user.mustChangePassword
+        ? '/primeiro-acesso'
+        : getRoleHomePath(user.role)
+      : '/login'
+  ) as Href;
   return <Redirect href={target} />;
 }

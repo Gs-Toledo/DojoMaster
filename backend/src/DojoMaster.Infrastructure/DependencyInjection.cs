@@ -1,4 +1,5 @@
 using DojoMaster.Infrastructure.Email;
+using DojoMaster.Infrastructure.Excel;
 using DojoMaster.Infrastructure.Gateways;
 using DojoMaster.Infrastructure.Pdf;
 using DojoMaster.Infrastructure.Persistence;
@@ -107,6 +108,7 @@ public static class DependencyInjection
         }
 
         services.AddSingleton<IEnrollmentPdfGenerator, QuestPdfEnrollmentPdfGenerator>();
+        services.AddSingleton<IExcelWorkbookService, MinimalXlsxWorkbookService>();
         services.AddHostedService<RetentionPurgeWorker>();
         services.AddHostedService<BillingNotificationWorker>();
 

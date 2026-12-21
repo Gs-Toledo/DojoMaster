@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import LockResetIcon from '@mui/icons-material/LockReset';
 import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
 import Autocomplete from '@mui/material/Autocomplete';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
@@ -15,8 +16,12 @@ import Container from '@mui/material/Container';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { sanitizeEmailOrIdentifier } from '@dojomaster/shared/sanitizers';
+import {
+  isServerUnavailableError,
+  usePublicAcademies,
+} from '@/features/auth/hooks/usePublicAcademies';
 import { apiClient, ApiClientError } from '@/lib/api/client';
 import type {
   AcademyBrandingDto,
@@ -25,7 +30,6 @@ import type {
 } from '@/lib/api/types';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useI18n } from '@/lib/i18n';
-import { queryKeys } from '@/lib/query/queryKeys';
 import { useTenantTheme } from '@/lib/theme/TenantThemeProvider';
 
 export default function ForgotPasswordPage() {
@@ -38,13 +42,11 @@ export default function ForgotPasswordPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const academiesQuery = useQuery({
-    queryKey: queryKeys.publicAcademies,
-    queryFn: () =>
-      apiClient.get<AcademyBrandingDto[]>('/api/public/academies', { authenticated: false }),
-  });
+  const academiesQuery = usePublicAcademies();
 
   const academies = academiesQuery.data ?? [];
+  const isServerUnavailable =
+    academiesQuery.isError && isServerUnavailableError(academiesQuery.error);
 
   useEffect(() => {
     if (selectedAcademy || academies.length === 0) {
@@ -128,6 +130,27 @@ export default function ForgotPasswordPage() {
                 </Typography>
               </Box>
             </Stack>
+
+            {isServerUnavailable && (
+              <Alert
+                severity="warning"
+                sx={{ mb: 2 }}
+                action={
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => {
+                      academiesQuery.refetch().catch(() => {});
+                    }}
+                  >
+                    {t('auth.retryConnection')}
+                  </Button>
+                }
+              >
+                <AlertTitle>{t('auth.serverUnavailableTitle')}</AlertTitle>
+                {t('auth.serverUnavailableDescription')}
+              </Alert>
+            )}
 
             {errorMessage && (
               <Alert severity="error" sx={{ mb: 2 }}>

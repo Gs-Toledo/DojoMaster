@@ -14,6 +14,10 @@ export default function TeacherLayout() {
     return <Redirect href={'/login' as Href} />;
   }
 
+  if (user.mustChangePassword) {
+    return <Redirect href={'/primeiro-acesso' as Href} />;
+  }
+
   if (user.role !== 'Teacher' && user.role !== 'Admin') {
     return <Redirect href={'/(portal)' as Href} />;
   }

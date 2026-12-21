@@ -21,19 +21,21 @@ dojo-master/
 ## 2. Stack & Ferramentas Utilizadas (Atual)
 
 - **Backend (`backend/`):** `.NET 9`, `ASP.NET Core Web API` (Controllers clássicos), `Entity Framework Core 9`, `Npgsql` (**PostgreSQL 17**), `BCrypt.Net`, `JWT Bearer` + Refresh Token, `QuestPDF` (ficha oficial 4 páginas), integrações **Asaas** (Boleto/Bolix, Pix, Cartão Recorrente) e **Meta WhatsApp Cloud API**, `BackgroundService` workers, testes com **xUnit** + `WebApplicationFactory` + SQLite in-memory.
-- **Shared Core (`packages/shared/`):** `TypeScript` estrito, `ApiClient` (fetch + refresh *single-flight*), DTOs, `queryKeys`, `i18n/pt-BR.json`, formatadores BRL/data/hex e sanitizadores de entrada.
+- **Shared Core (`packages/shared/`):** `TypeScript` estrito, `ApiClient` (fetch + refresh _single-flight_), DTOs, `queryKeys`, `i18n/pt-BR.json`, formatadores BRL/data/hex e sanitizadores de entrada.
 - **Web (`web/`):** `Next.js 15` (App Router), `React 19`, `TypeScript`, **Material UI v7** (`@mui/material`, `@mui/icons-material`, `@mui/material-nextjs`), **TanStack Query v5**, **Vitest** + React Testing Library, **ESLint** (flat config) + `eslint-plugin-sonarjs`.
 - **Mobile (`mobile/`):** `Expo SDK 53`, `React Native`, `Expo Router`, `TypeScript`, **React Native Paper (MD3)**, **TanStack Query v5**, `expo-secure-store`, `expo-clipboard`, `expo-file-system`, `expo-sharing`, `expo-document-picker`, **Jest (`jest-expo`)** + React Native Testing Library, **ESLint** + `eslint-plugin-sonarjs`.
 
 ## 3. Padrões a Adotar
 
 ### Backend
+
 - **Clean Architecture em 4 camadas + Repositórios explícitos + `IUnitOfWork`:** `Domain` com zero dependências externas; `Services` sem referências a EF Core, ASP.NET ou `HttpClient`; `Infrastructure` concentra EF Core, repositórios, adapters e workers; `Api` com `[ApiController]` finos.
-- **Ports & Adapters para integrações:** toda dependência externa atrás de interface em `Services` (`IPaymentGateway`, `IWhatsAppClient`, `IFileStorage`, `IEnrollmentPdfGenerator`, `IEmailSender`), com adapters *fake* para dev/testes e adapters reais para produção.
+- **Ports & Adapters para integrações:** toda dependência externa atrás de interface em `Services` (`IPaymentGateway`, `IWhatsAppClient`, `IFileStorage`, `IEnrollmentPdfGenerator`, `IEmailSender`), com adapters _fake_ para dev/testes e adapters reais para produção.
 - **Contratos & Multi-tenancy:** `ServiceResult<T>` + `ApiError(errorCode, message)`, `JsonStringEnumConverter`, isolamento lógico por `AcademyId` (Global Query Filters), webhooks idempotentes com validação de assinatura/token e transições monotônicas.
 - **Evolução Modular SaaS:** novos módulos vendáveis devem seguir isolamento por módulo + Feature Gating por tenant (`AcademyModules` + `[RequireModule]` + `<ModuleGate>`).
 
 ### Frontend (`packages/shared/`, `web/`, `mobile/`)
+
 - **Shared Core + Adapter Pattern:** centralizar lógica agnóstica em `@dojomaster/shared` e isolar APIs nativas/browser em `adapters/` (`localStorage` vs `expo-secure-store`, download web vs `expo-sharing`).
 - **Frontend em camadas:** `adapters/`, `components/ui/`, `providers/`, `features/<domínio>/{hooks,components,utils}/` e rotas finas em `app/`.
 - **TanStack Query com higiene de cache:** `useQuery`/`useMutation` com `queryKeys` centralizados, `invalidateQueries` explícito em mutações e `queryClient.clear()` em `login`, `logout` e `onUnauthorized`.
@@ -46,7 +48,7 @@ dojo-master/
 - **Duplicação entre Web e Mobile:** não replicar DTOs, `ApiClient`, `queryKeys`, `pt-BR.json`, formatadores ou sanitizadores entre `web/` e `mobile/`.
 - **Tailwind no Web:** nunca adicionar Tailwind CSS em `web/`; usar exclusivamente **Material UI v7** (`sx` / `createTheme`).
 - **Server state manual em `useEffect`:** evitar `fetch`/`apiClient` solto em `useEffect` para dados de servidor (usar TanStack Query); nunca omitir `queryClient.clear()` em troca de sessão (evita vazamento cross-user/cross-tenant).
-- **Segurança fraca:** não salvar tokens em `AsyncStorage` no Mobile (usar `expo-secure-store`), não confiar apenas em validação de frontend, não logar PII/segredos e não usar *fail-open* em produção para chaves de pagamento/WhatsApp.
+- **Segurança fraca:** não salvar tokens em `AsyncStorage` no Mobile (usar `expo-secure-store`), não confiar apenas em validação de frontend, não logar PII/segredos e não usar _fail-open_ em produção para chaves de pagamento/WhatsApp.
 - **UX descuidada:** evitar jargões técnicos em labels (ex: "slug"), evitar inputs de texto puro para cores ou seleção de academia, e não disparar ações que alteram estado sem `ConfirmDialog` ou feedback visual (`Skeleton`/spinner).
 - **Ignorar portões de qualidade:** não commitar com avisos/erros de compilação, erros de `ESLint`/`sonarjs` ou testes quebrados.
 
@@ -59,3 +61,5 @@ dojo-master/
 - **Idioma:** comunicação com o usuário e UI/documentação pública em **Português (`pt-BR`)**.
 - **Git hygiene:** desenvolver em branches `feat/*` ou `fix/*`, manter `.agents/`, `.superpowers/` e `docs/superpowers/` no `.gitignore` (apenas locais), e **sempre confirmar antes de fazer merge na `main` ou `git push`**.
 - **Documentação pública:** manter `README.md` e `docs/` objetivos (arquitetura, stack, rotas e escopo), sem tutoriais longos e sem seções de LGPD/PAR-Q na documentação pública do GitHub.
+- **Testes:** garantir cobertura mínima de testes unitários e de integração, revisar resultados de `Vitest` e `Jest`, e não commitar código com testes quebrados.
+- **Bugs:** sempre criar teste que reproduza o bug antes de implementar a correção, garantindo que o problema seja efetivamente resolvido e prevenindo regressões futuras.

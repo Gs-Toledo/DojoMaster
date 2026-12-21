@@ -12,6 +12,11 @@ public sealed class AcademiesController(IAcademyService academyService) : ApiCon
     public async Task<IActionResult> ListPublicAcademies(CancellationToken cancellationToken)
     {
         var result = await academyService.ListPublicAcademiesAsync(cancellationToken);
+        if (result.IsSuccess)
+        {
+            Response.Headers.CacheControl = "public, max-age=300, stale-while-revalidate=600";
+        }
+
         return FromResult(result);
     }
 
