@@ -8,9 +8,13 @@ public sealed class FakePaymentGateway : IPaymentGateway
 {
     private readonly ConcurrentQueue<string> _canceledChargeIds = new();
     private readonly ConcurrentQueue<string> _canceledSubscriptionIds = new();
+    private readonly ConcurrentDictionary<string, GatewayChargeStatusResult> _chargeStatusOverrides = new();
 
     public IReadOnlyCollection<string> CanceledChargeIds => _canceledChargeIds.ToArray();
     public IReadOnlyCollection<string> CanceledSubscriptionIds => _canceledSubscriptionIds.ToArray();
+
+    public void SetChargeStatusOverride(string externalChargeId, GatewayChargeStatusResult status) =>
+        _chargeStatusOverrides[externalChargeId] = status;
 
     public Task<GatewayChargeResult> CreateChargeAsync(
         GatewayChargeRequest request,
@@ -18,6 +22,9 @@ public sealed class FakePaymentGateway : IPaymentGateway
     {
         var token = request.InvoiceId.ToString("N");
         var externalChargeId = $"chg_{token}";
+        var customerId = string.IsNullOrWhiteSpace(request.ExternalCustomerId)
+            ? $"cus_{request.StudentId:N}"
+            : request.ExternalCustomerId;
 
         var isBolix = request.PaymentMethod == PaymentMethodPreference.BoletoBolix;
         var boletoUrl = isBolix
@@ -32,7 +39,8 @@ public sealed class FakePaymentGateway : IPaymentGateway
             ExternalChargeId: externalChargeId,
             BoletoUrl: boletoUrl,
             BoletoBarcode: boletoBarcode,
-            PixCopyPaste: pixCopyPaste));
+            PixCopyPaste: pixCopyPaste,
+            ExternalCustomerId: customerId));
     }
 
     public Task<GatewaySubscriptionResult> CreateRecurringCardSubscriptionAsync(
@@ -40,9 +48,14 @@ public sealed class FakePaymentGateway : IPaymentGateway
         CancellationToken ct = default)
     {
         var token = request.SubscriptionId.ToString("N");
+        var customerId = string.IsNullOrWhiteSpace(request.ExternalCustomerId)
+            ? $"cus_{request.StudentId:N}"
+            : request.ExternalCustomerId;
+
         return Task.FromResult(new GatewaySubscriptionResult(
             ExternalSubscriptionId: $"sub_{token}",
-            InitialExternalChargeId: $"chg_sub_{token}"));
+            InitialExternalChargeId: $"chg_sub_{token}",
+            ExternalCustomerId: customerId));
     }
 
     public Task CancelChargeAsync(string externalChargeId, CancellationToken ct = default)
@@ -55,5 +68,43 @@ public sealed class FakePaymentGateway : IPaymentGateway
     {
         _canceledSubscriptionIds.Enqueue(externalSubscriptionId);
         return Task.CompletedTask;
+    }
+
+    public Task<GatewayAccountInfoResult> ValidateCredentialsAsync(
+        GatewayCredentials credentials,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(credentials.ApiKey)
+            || credentials.ApiKey.Contains("invalid", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new GatewayAccountInfoResult(
+                IsValid: false,
+                AccountName: null,
+                MaskedDocument: null,
+                WalletId: null,
+                ErrorMessage: "Chave de API inválida no Asaas."));
+        }
+
+        return Task.FromResult(new GatewayAccountInfoResult(
+            IsValid: true,
+            AccountName: credentials.Environment == PaymentGatewayEnvironment.Sandbox
+                ? "Academia Teste Sandbox Ltda"
+                : "Academia Produção Oficial Ltda",
+            MaskedDocument: "**.***.***/0001-99",
+            WalletId: $"wal_{credentials.ApiKey[^4..]}"));
+    }
+
+    public Task<GatewayChargeStatusResult?> GetChargeStatusAsync(
+        Guid academyId,
+        string externalChargeId,
+        CancellationToken ct = default)
+    {
+        if (_chargeStatusOverrides.TryGetValue(externalChargeId, out var status))
+        {
+            return Task.FromResult<GatewayChargeStatusResult?>(status);
+        }
+
+        return Task.FromResult<GatewayChargeStatusResult?>(
+            new GatewayChargeStatusResult(externalChargeId, "PENDING", null, null));
     }
 }

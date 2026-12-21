@@ -32,6 +32,7 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AdminPaymentGatewayTab } from '@/components/admin/AdminPaymentGatewayTab';
 import {
   EditSubscriptionDialog,
   StandaloneInvoiceDialog,
@@ -282,6 +283,19 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
     setResendInvoiceId(invoiceId);
   };
 
+  const handleSyncInvoice = async (invoiceId: string) => {
+    setIsBusy(true);
+    try {
+      const updated = await apiClient.post<InvoiceDto>(`/api/invoices/${invoiceId}/sync-gateway`);
+      notify(`Fatura sincronizada com o Asaas (Status: ${updated.status}).`);
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'invoices'] });
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   const handleConfirmResendWhatsapp = async () => {
     if (!resendInvoiceId) return;
     setIsBusy(true);
@@ -311,6 +325,7 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
           <Tab label={t('admin.billing.tabPlans')} />
           <Tab label={t('admin.billing.tabSubscriptions')} />
           <Tab label={t('admin.billing.tabInvoices')} />
+          <Tab label="Gateway de Pagamento" />
         </Tabs>
 
         <Box sx={{ p: 3 }}>
@@ -584,6 +599,17 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
                                   >
                                     {t('admin.billing.waive')}
                                   </Button>
+                                  {inv.externalChargeId && (
+                                    <Button
+                                      size="small"
+                                      variant="outlined"
+                                      color="info"
+                                      disabled={isBusy}
+                                      onClick={() => handleSyncInvoice(inv.id)}
+                                    >
+                                      Sincronizar
+                                    </Button>
+                                  )}
                                   <Button
                                     size="small"
                                     variant="outlined"
@@ -618,6 +644,8 @@ export function AdminBilling({ initialTab = 0 }: AdminBillingProps) {
             </Stack>
             );
           })()}
+
+          {tab === 3 && <AdminPaymentGatewayTab onNotify={notify} />}
         </Box>
       </Paper>
 

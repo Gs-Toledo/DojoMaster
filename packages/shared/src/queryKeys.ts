@@ -12,6 +12,7 @@ export const queryKeys = {
   adminPlans: ['adminPlans'] as const,
   adminSubscriptions: ['adminSubscriptions'] as const,
   adminInvoices: (status?: string) => ['adminInvoices', status ?? 'all'] as const,
+  adminPaymentConfig: ['adminPaymentConfig'] as const,
   notificationRules: ['notificationRules'] as const,
   notificationLogs: (status?: string) => ['notificationLogs', status ?? 'all'] as const,
   financialDashboard: (year: number, month: number) =>
